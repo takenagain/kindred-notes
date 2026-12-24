@@ -32,6 +32,7 @@ export interface Entry {
 }
 
 export interface LegendItem extends Entry {
+  entry: number; // place in graph.entries, for choosing it
   count: number; // dots on screen
 }
 
@@ -452,7 +453,7 @@ export function colourOf(graph: Graph, node: number, mode: Colouring): number | 
 export function legendOf(graph: Graph, view: View, mode: Colouring): LegendItem[] {
   const counts = new Array<number>(graph.entries[mode].length).fill(0);
   for (const node of view.dots) counts[graph.entryOf[mode][node]!]!++;
-  return graph.entries[mode].map((entry, e) => ({ ...entry, count: counts[e]! })).filter((item) => item.count > 0);
+  return graph.entries[mode].flatMap((entry, e) => (counts[e]! > 0 ? [{ ...entry, entry: e, count: counts[e]! }] : []));
 }
 
 export function nodeOf(graph: Graph, path: string): number | undefined {

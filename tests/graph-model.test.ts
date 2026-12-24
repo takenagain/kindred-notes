@@ -151,15 +151,15 @@ describe("the graph of topics", () => {
   test("the legend lists what is on screen, with the count of dots", () => {
     const view = viewOf(graph, options({ hubs: true }));
     expect(legendOf(graph, view, "topic")).toEqual([
-      { name: "Food", colour: 5, count: 4 },
-      { name: "Sport", colour: 2, count: 2 },
-      { name: "Not on the map", colour: undefined, count: 1 },
+      { name: "Food", colour: 5, entry: 0, count: 4 },
+      { name: "Sport", colour: 2, entry: 1, count: 2 },
+      { name: "Not on the map", colour: undefined, entry: 2, count: 1 },
     ]);
-    expect(legendOf(graph, viewOf(graph, options({ filter: "path:sport" })), "topic")).toEqual([{ name: "Sport", colour: 2, count: 2 }]);
+    expect(legendOf(graph, viewOf(graph, options({ filter: "path:sport" })), "topic")).toEqual([{ name: "Sport", colour: 2, entry: 1, count: 2 }]);
     expect(legendOf(graph, view, "folder")).toEqual([
-      { name: "food", colour: 0, count: 4 },
-      { name: "sport", colour: 1, count: 2 },
-      { name: "Other", colour: undefined, count: 1 },
+      { name: "food", colour: 0, entry: 0, count: 4 },
+      { name: "sport", colour: 1, entry: 1, count: 2 },
+      { name: "Other", colour: undefined, entry: 2, count: 1 },
     ]);
   });
 
