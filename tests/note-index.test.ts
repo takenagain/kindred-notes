@@ -17,14 +17,24 @@ beforeEach(() => {
 const paths = (hits: { path: string }[]) => hits.map((h) => h.path);
 
 describe("related notes", () => {
-  test("nearest first, without the note itself, link lists and notes without content", () => {
+  test("nearest first, without the note itself and without notes that have nothing in common with it", () => {
     const hits = index.related("bread/Sourdough.md", 10);
-    expect(paths(hits).slice(0, 2)).toEqual(["bread/Rye.md", "bread/Oven.md"]);
-    expect(paths(hits)).toHaveLength(4);
-    expect(paths(hits)).not.toContain("run/run.md");
-    expect(paths(hits)).not.toContain("Empty.md");
+    expect(paths(hits)).toEqual(["bread/Rye.md", "bread/Oven.md"]);
     expect(hits[0]!.score).toBeGreaterThan(hits[1]!.score);
     expect(hits[0]!.score).toBeLessThanOrEqual(1);
+  });
+
+  test("link lists and notes without content are not listed", () => {
+    const hits = index.related("run/Shoes.md", 10);
+    expect(paths(hits)).toContain("run/Marathon.md");
+    expect(paths(hits)).not.toContain("run/run.md");
+    expect(paths(hits)).not.toContain("Empty.md");
+  });
+
+  test("the order in which notes came in makes no difference", () => {
+    const other = new NoteIndex();
+    for (const e of [...index.all()].reverse()) other.set(e);
+    expect(other.related("bread/Sourdough.md", 10)).toEqual(index.related("bread/Sourdough.md", 10));
   });
 
   test("the limit holds, and an unknown note has no related notes", () => {

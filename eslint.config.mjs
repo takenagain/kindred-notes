@@ -32,7 +32,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["scripts/**/*.mjs", "esbuild.config.mjs", "eslint.config.mjs", "tests/**/*.ts"],
+    files: ["native/**/*.mjs", "esbuild.config.mjs", "eslint.config.mjs", "tests/**/*.ts"],
     languageOptions: { globals: { ...globals.node } },
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },

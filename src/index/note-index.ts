@@ -110,6 +110,7 @@ export class NoteIndex {
     return this.rank();
   }
 
+  // Nearest first. Notes that have nothing in common with this one are left out, so there may be fewer than the limit.
   related(path: string, limit: number): Hit[] {
     const entry = this.entries.get(path);
     return entry ? this.relatedTo(entry, limit) : [];
@@ -128,7 +129,7 @@ export class NoteIndex {
       }
       let sum = 0;
       for (let i = 0, o = n * DIMENSIONS; i < DIMENSIONS; i++) sum += vector[i]! * r.vectors[o + i]!;
-      scores[n] = sum;
+      scores[n] = sum > 0 ? sum : -Infinity; // 0 and less: nothing in common
     }
     return best(scores, limit).map((n) => this.hit(r.notes[n]!, scores[n]!, content));
   }
@@ -195,7 +196,8 @@ export class NoteIndex {
 
   private rank(): Ranking {
     if (this.ranking) return this.ranking;
-    const notes = [...this.entries.values()].filter((e) => !e.generated && e.lines.length > 0);
+    // In the order of their paths, so that every device adds up the same numbers in the same order.
+    const notes = [...this.entries.values()].filter((e) => !e.generated && e.lines.length > 0).sort((a, b) => (a.path < b.path ? -1 : 1));
     const vectors = new Float32Array(notes.length * DIMENSIONS);
     const mean = new Float32Array(DIMENSIONS);
     const folderMean = new Float32Array(DIMENSIONS);
@@ -216,8 +218,12 @@ export class NoteIndex {
         if (folder) folderMean[i]! += folder[i]! / 127 / notes.length;
       }
     });
-    // With a handful of notes the mean says more about one note than about what all have in common.
-    if (notes.length < 5) [mean, folderMean].forEach((m) => m.fill(0));
+    // With few notes the mean says more about those notes than about what all texts have in common, so it counts less.
+    const trust = notes.length / (notes.length + 20);
+    for (let i = 0; i < DIMENSIONS; i++) {
+      mean[i]! *= trust;
+      folderMean[i]! *= trust;
+    }
     notes.forEach((note, n) => row(n).set(this.withFolder(this.content(note, r), note.path, r)));
     r.averageWords = Math.max(1, r.lengths.reduce((a, b) => a + b, 0) / Math.max(1, notes.length));
     this.ranking = r;
