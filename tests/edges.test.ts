@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { decodeEdges, encodeEdges, SIMILAR_PER_NOTE, similarOf, type GraphEdges } from "../src/index/edges";
+import { decodeEdges, encodeEdges, renameSimilar, SIMILAR_PER_NOTE, similarOf, type GraphEdges } from "../src/index/edges";
 import { DIMENSIONS, hash32 } from "../src/index/format";
 import { folderText } from "../src/text/prepare";
 import { NoteIndex } from "../src/index/note-index";
@@ -133,10 +133,44 @@ describe("the table of links and similar notes", () => {
     expect(decodeEdges(file.slice(0, file.byteLength - 1), notes)).toBeNull();
     expect(decodeEdges(new Uint8Array([...bytes, 0]).buffer, notes)).toBeNull();
     expect(decodeEdges(copy((b) => (b[0] = 0x58)), notes)).toBeNull();
-    expect(decodeEdges(copy((b) => (b[4] = 2)), notes)).toBeNull();
+    expect(decodeEdges(copy((b) => (b[4] = 1)), notes)).toBeNull();
     expect(decodeEdges(copy((b) => (b[8] = 9)), notes)).toBeNull();
     expect(decodeEdges(new ArrayBuffer(3), notes)).toBeNull();
     expect(decodeEdges(new Uint8Array(500).fill(7).buffer, notes)).toBeNull();
+  });
+
+  test("a flipped byte inside the body is refused, wherever it is", () => {
+    const notes = pool(5);
+    const file = encodeEdges({ links: [{ from: notes[0]!, to: notes[1]!, count: 2 }], similar: [{ a: notes[2]!, b: notes[3]!, score: 0.6 }] });
+    for (let at = 12; at < file.byteLength; at++) {
+      const bytes = new Uint8Array(file).slice();
+      bytes[at] ^= 0x01;
+      expect(decodeEdges(bytes.buffer, notes), `byte ${at}`).toBeNull();
+    }
+  });
+
+  test("the file says its format and a checksum of its body after them", () => {
+    const view = new DataView(encodeEdges({ links: [], similar: [] }));
+    expect(view.getUint32(4, true)).toBe(2);
+    expect(view.getUint32(8, true)).not.toBe(0);
+  });
+});
+
+describe("similar notes after a rename", () => {
+  test("the pair takes the new name, keeps its score, and stays in order", () => {
+    expect(
+      renameSimilar(
+        [
+          { a: "b.md", b: "c.md", score: 0.5 },
+          { a: "a.md", b: "b.md", score: 0.7 },
+        ],
+        "b.md",
+        "z.md",
+      ),
+    ).toEqual([
+      { a: "c.md", b: "z.md", score: 0.5 },
+      { a: "a.md", b: "z.md", score: 0.7 },
+    ]);
   });
 });
 

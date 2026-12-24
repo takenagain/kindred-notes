@@ -16,8 +16,6 @@ interface Term {
 
 // Case and accents do not count.
 const fold = (text: string): string => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-// Words separated by single spaces, so that a phrase is found as whole words.
-const wordsOf = (text: string): string => text.split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ");
 
 // Terms are joined by AND, groups by OR. "OR" with nothing around it makes an empty group, which is dropped.
 export function readFilter(text: string): (note: FilterNote) => boolean {
@@ -75,7 +73,8 @@ function parseGroups(text: string): Term[][] {
 // is dropped, because it would hide every note.
 function searchValue(term: Term): string {
   const value = fold(term.value).trim();
-  if (term.kind === "phrase") return wordsOf(value);
+  // Signs are part of the phrase ("C++"), but quotes with nothing else in them have nothing to look for.
+  if (term.kind === "phrase") return /[\p{L}\p{N}]/u.test(value) ? value : "";
   return term.kind === "tag" ? value.replace(/^#/, "") : value;
 }
 
@@ -89,10 +88,9 @@ function compileTest(term: Term): (note: FilterNote) => boolean {
   switch (term.kind) {
     case "word":
       return (note) => fold(note.path).includes(value) || fold(note.title).includes(value);
-    case "phrase": {
-      const phrase = ` ${value} `;
-      return (note) => ` ${wordsOf(fold(`${note.path} ${note.title}`))} `.includes(phrase);
-    }
+    // A literal part of the path and the title, so that "C++" is not "c". The newline keeps the two apart.
+    case "phrase":
+      return (note) => fold(`${note.path}\n${note.title}`).includes(value);
     case "path":
       return (note) => fold(note.path).includes(value);
     case "file":

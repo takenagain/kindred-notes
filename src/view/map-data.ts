@@ -16,18 +16,18 @@ export class TopicsData {
 
   constructor(private readonly app: App) {}
 
-  // Returns true when the graph was made again: node numbers then mean other notes.
+  // Returns true when the map is another one: the colours and the chosen group then mean other things. A new table
+  // only makes the graph again, the map stays and so do its groups.
   sync(map: CurrentMap | undefined, edges: GraphEdges, options: GraphOptions): boolean {
-    let remade = false;
-    if (!this.graph || map !== this.map || edges !== this.edges) {
+    const remade = map !== this.map;
+    if (!this.graph || remade || edges !== this.edges) {
       this.graph = buildGraph({ map, edges, fact: (path) => this.fact(path) });
       this.map = map;
       this.edges = edges;
       this.optionKey = "";
-      remade = true;
     }
     const key = JSON.stringify(options);
-    if (key !== this.optionKey || remade) {
+    if (key !== this.optionKey) {
       this.view = viewOf(this.graph, options);
       this.optionKey = key;
     }

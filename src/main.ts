@@ -1,13 +1,14 @@
-import { ItemView, Keymap, Notice, Platform, Plugin, TFile, type App, type EventRef, type Events, type Menu, type TAbstractFile, type UserEvent, type Workspace, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Keymap, Notice, Platform, Plugin, TFile, type Menu, type TAbstractFile, type UserEvent, type WorkspaceLeaf } from "obsidian";
 import workerSource from "worker-source";
 import { Core } from "./core";
 import { Engine, type WorkerLike } from "./engine/engine";
 import { AgentTools } from "./mcp/agent-tools";
 import { finderFor } from "./mcp/finder";
+import { type LinkCache, waitForLinks } from "./links-ready";
 import { KindredSettingTab } from "./settings";
 import { isInside, mergeSettings, type GraphOptions, type Settings } from "./settings-data";
 import { BottomLists } from "./view/bottom";
-import { coreOn, corePlugin, loadCoreOptions, setHoverSource, startTimelapse } from "./view/core-graph";
+import { coreOn, corePlugin, loadCoreOptions, onCoreSwitch, onLeafMenu, setHoverSource, startTimelapse } from "./view/core-graph";
 import { MapView, VIEW_MAP } from "./view/map-view";
 import { PREVIEW_SOURCE } from "./view/map-preview";
 import { HOVER_SOURCE } from "./view/note-list";
@@ -20,12 +21,6 @@ const AGENTS_PLUGIN = "local-vault-mcp";
 // In the local storage of this device, because they differ from device to device.
 const KEEPS_INDEX = "kindred-notes-keeps-index";
 const PLACED = "kindred-notes-placed";
-
-// What Obsidian keeps for its links. Not in its typings: used the way Obsidian uses it itself.
-interface LinkCache extends Events {
-  initialized?: boolean; // the cache of the whole vault has been built
-  onCleanCache?: (done: () => void) => void; // runs done at once when no link work is left, and after that when it is
-}
 
 const START_MS = 2_000; // after the app is ready: first the app, then the index
 const LOOK_AGAIN_MS = 60_000;
@@ -40,6 +35,7 @@ export default class KindredNotesPlugin extends Plugin {
   private agents!: AgentTools;
   private bottom!: BottomLists;
   private graphSave: number | undefined;
+  private graphCommand = false;
 
   async onload(): Promise<void> {
     this.settings = mergeSettings(await this.loadData());
@@ -95,7 +91,7 @@ export default class KindredNotesPlugin extends Plugin {
     this.addRibbonIcon("git-fork", "Open graph", () => void this.openGraph());
     this.addCommand({ id: "open-related", name: "Open related notes", callback: () => void this.openRelated() });
     // Cmd+G is taken by the core plugin while it is on.
-    this.addCommand({ id: "open-graph", name: "Open graph", hotkeys: coreOn(this.app) ? [] : [{ modifiers: ["Mod"], key: "G" }], callback: () => void this.openGraph() });
+    this.addGraphCommand();
     this.addCommand({ id: "open-links", name: "Open graph of links", callback: () => void this.openGraph("links") });
     this.addCommand({ id: "open-map", name: "Open graph of topics", callback: () => void this.openMap() });
     this.addCommand({ id: "open-local-graph", name: "Open local graph", checkCallback: (checking) => this.localGraphCommand(checking) });
@@ -105,11 +101,14 @@ export default class KindredNotesPlugin extends Plugin {
     this.registerEvent(workspace.on("layout-change", () => this.bottom.update()));
     this.registerEvent(workspace.on("file-open", () => this.bottom.update()));
     this.register(this.core.changed.on(() => this.bottom.update()));
+    // Obsidian's internal events: when a future version has none, the plugin goes on without them.
     // The core plugin's graph: its own leaves and page previews, when it is switched on or off while Obsidian runs.
-    this.registerEvent(internalEvents(this.app).on("change", (plugin) => {
+    const switched = onCoreSwitch(this.app, (plugin) => {
       if (plugin === corePlugin(this.app)) this.coreSwitched();
-    }));
-    this.registerEvent(hiddenEvents(workspace).on("leaf-menu", (menu, leaf) => this.addLeafMenu(menu, leaf)));
+    });
+    if (switched) this.registerEvent(switched);
+    const menu = onLeafMenu(this.app, (tabMenu, leaf) => this.addLeafMenu(tabMenu, leaf));
+    if (menu) this.registerEvent(menu);
     workspace.onLayoutReady(() => {
       if (!coreOn(this.app)) this.takeCoreLeaves();
       void this.begin();
@@ -159,29 +158,22 @@ export default class KindredNotesPlugin extends Plugin {
     if (on) void this.core.update();
   }
 
+  // Cmd+G is taken by the core plugin while it is on. Obsidian takes a hotkey when the command is added, so the command
+  // is added again when the core plugin is switched.
+  private addGraphCommand(): void {
+    if (this.graphCommand) this.removeCommand("open-graph");
+    this.graphCommand = true;
+    this.addCommand({ id: "open-graph", name: "Open graph", hotkeys: coreOn(this.app) ? [] : [{ modifiers: ["Mod"], key: "G" }], callback: () => void this.openGraph() });
+  }
+
   // Every link between two notes, as Obsidian resolved it.
   private allLinks(): { from: string; to: string; count: number }[] {
     return Object.entries(this.app.metadataCache.resolvedLinks).flatMap(([from, targets]) => Object.entries(targets).map(([to, count]) => ({ from, to, count })));
   }
 
-  // Waits until Obsidian has resolved all links. Obsidian may have finished before this plugin loaded, then this is at
-  // once. Without Obsidian's wait (a future version), the task fails and is tried again later: nothing is written from
-  // incomplete links, and the index keeps being updated.
+  // Waits until Obsidian has resolved all links (see links-ready.ts): a task that cannot wait fails and is tried again.
   private linksReady(): Promise<void> {
-    const { metadataCache } = this.app;
-    const cache = metadataCache as unknown as LinkCache;
-    if (!cache.onCleanCache) return Promise.reject(new Error("This version of Obsidian does not say when its links are complete."));
-    return new Promise<void>((resolve) => {
-      const ask = (): boolean => {
-        if (!cache.initialized) return false;
-        cache.onCleanCache?.(resolve);
-        return true;
-      };
-      if (ask()) return;
-      const ref = cache.on("finished", () => {
-        if (ask()) cache.offref(ref);
-      });
-    });
+    return waitForLinks(this.app.metadataCache as unknown as LinkCache);
   }
 
   openNote(path: string, event: UserEvent, line?: number): void {
@@ -261,6 +253,7 @@ export default class KindredNotesPlugin extends Plugin {
 
   // The core plugin was switched on or off. Off: its page previews and its tabs are ours to show.
   private coreSwitched(): void {
+    this.addGraphCommand();
     if (coreOn(this.app)) return;
     setHoverSource(this.app, true);
     this.takeCoreLeaves();
@@ -360,13 +353,4 @@ function pause(): Promise<void> {
     };
     port2.postMessage(0);
   });
-}
-
-// Events that the typings leave out: the change of an internal plugin, and the menu of a tab.
-function internalEvents(app: App): { on(name: "change", callback: (plugin: unknown) => void): EventRef } {
-  return (app as unknown as { internalPlugins: Events }).internalPlugins as unknown as { on(name: "change", callback: (plugin: unknown) => void): EventRef };
-}
-
-function hiddenEvents(workspace: Workspace): { on(name: "leaf-menu", callback: (menu: Menu, leaf: WorkspaceLeaf) => void): EventRef } {
-  return workspace as unknown as { on(name: "leaf-menu", callback: (menu: Menu, leaf: WorkspaceLeaf) => void): EventRef };
 }

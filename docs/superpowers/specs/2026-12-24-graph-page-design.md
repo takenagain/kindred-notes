@@ -69,7 +69,8 @@ What is on the page:
 ## Opening it
 
 One icon in the left bar ("Open graph", `git-fork`) instead of "Open map of notes". It opens the mode used last on this
-device, Links the first time. Commands: "Open graph" (Cmd+G when the core plugin is off), "Open graph of links", "Open
+device, Links the first time. Commands: "Open graph" (Cmd+G when the core plugin is off; the command is added again when
+the core plugin is switched, with `Plugin.removeCommand`, which exists since app 1.7.2), "Open graph of links", "Open
 graph of topics" (id `open-map` stays), "Open local graph", "Start graph time-lapse animation". The menu "Open linked
 view" of a note gets "Open local graph" when the core plugin is off.
 
@@ -78,18 +79,26 @@ view" of a note gets "Open local graph" when the core plugin is off.
 New file `index/edges.bin`, written only by the computer that keeps the index, only when its bytes would differ:
 
 ```
-"KNED"  u32 format = 1
+"KNED"  u32 format = 2  u32 checksum (hash32 of everything after these 12 bytes; a damaged file is refused)
 u32 number of notes with links     per note, sorted by hash:  u32 hash32(path), u16 n, n × (u32 hash32(target), u8 count up to 255)
 u32 number of notes with similars  per note, sorted by hash:  u32 hash32(path), u8 n, n × (u32 hash32(other), u8 score × 255)
 ```
 
-- Links: every link between two Markdown files of the vault as Obsidian resolved it (`metadataCache.resolvedLinks`),
-  without links to itself, including folder and theme notes. About 24,000 links, 140 kB.
-- Similar: the 12 nearest notes of every note on the map, with the same score as in the panel. About 90 kB.
+- Links: every link between two Markdown files of the vault as Obsidian resolved it (`allLinks`, from
+  `metadataCache.resolvedLinks`), without links to itself, including folder and theme notes. About 24,000 links, 140 kB.
+- Similar: the 12 nearest notes of every note on the map, with the same score as in the panel. About 90 kB. They are
+  compared all with all only when the map is made, or when there is no usable table (none, damaged, or of another
+  format). Between two maps the pairs are kept: a renamed note takes its new name in them with the same score, a deleted
+  note's pairs go. Scores of edited notes do not move until the next map, which keeps the file the same when only text
+  changed.
+- Written after every task that changes the links or the map. Saving a note that changes no link writes nothing and
+  makes no comparison; a new link writes once, with the similar part unchanged.
 - Paths are not stored, only their hash; the reader finds the paths among the files of the vault. Two paths with the same
   hash (chance 0.1 % for this vault) are both left out.
-- Updated together with the index, after a note was left alone for 30 seconds, and when the map is made. Obsidian must
-  have finished resolving links first, otherwise an incomplete table would be written.
+- Obsidian must have finished resolving links first, otherwise an incomplete table would be written. The wait lasts at
+  most 60 seconds (`links-ready.ts`); then the task fails, says why, and is tried again later.
+- The page reads the table with the notes that are on the map, so a note in a folder left out or left off the map is no
+  dot and no line. The table keeps those links anyway, so that a change of the settings needs no write.
 - The iPad reads it like the other files. Without the file, the page has no lines and works.
 
 ## The layout
@@ -103,12 +112,13 @@ becomes 2, so the map is made once again after the update.
 
 | File | Change |
 |---|---|
-| `src/index/edges.ts` | new: encode, decode, `EdgeTable` |
+| `src/index/edges.ts` | new: encode, decode, checksum, similar pairs, renames |
+| `src/links-ready.ts` | new: the wait for Obsidian's links, with its limit; testable without Obsidian |
 | `src/index/store.ts` | reads and writes `edges.bin` |
 | `src/map/build.ts`, `groups.ts`, `map-maker.ts`, `types.ts` | linked pairs in weights and layout, similar notes for the table |
 | `src/engine/*` | a job "near": nearest notes with scores |
-| `src/core.ts` | `edges()`, when to write; `Host.linksFrom` gives targets with counts, `Host.linksReady()` |
-| `src/view/core-graph.ts` | new: everything about Obsidian's internals |
+| `src/core.ts` | `edges()`, when to write; `Host.allLinks` gives every link with its count (the table), `Host.linksFrom` the targets of a note that is only a list, `Host.linksReady()` waits (see `links-ready.ts`) |
+| `src/view/core-graph.ts` | new: everything about Obsidian's internals, including the internal events, which are optional |
 | `src/view/links-view.ts` | new: creators of the two link views, the message when not available |
 | `src/view/mode-switch.ts` | new: Links / Topics |
 | `src/view/graph-filter.ts` | new, without Obsidian: the filter language |
@@ -120,7 +130,12 @@ becomes 2, so the map is made once again after the update.
 ## Checks
 
 - Unit tests first for every module without Obsidian. 10,000 random tables survive encode and decode; damaged files are
-  refused; the same edges in another order give the same bytes.
+  refused, also a flipped byte anywhere in the body; the same edges in another order give the same bytes. Core tests
+  count the all-pairs passes and the writes: a restart writes nothing, an edit without link changes writes nothing and
+  computes nothing, a new link writes once, a rename keeps the scores, a new map computes the pairs again.
+- The desktop rig with a copy of the vault: start, index ready, `edges.bin` written once; a second start writes nothing;
+  a line without links appended writes nothing; a link appended writes once. Sizes and times are in the report of the
+  change.
 - Desktop rig with a copy of the vault: both modes, all options, core plugin on, off, and switched while pages are open,
   restart with open pages, light and dark theme, second window.
 - iPad engine rig: both modes on tablet and phone size, tap, long press, pinch, panel with the keyboard open, no writes.

@@ -1,5 +1,5 @@
 // Everything behind the views: the index, the open note, search and the map. Does not know Obsidian.
-import { decodeEdges, encodeEdges, similarOf, type GraphEdges } from "./index/edges";
+import { decodeEdges, encodeEdges, renameSimilar, similarOf, type GraphEdges } from "./index/edges";
 import type { NoteSource } from "./index/indexer";
 import { FreshNote } from "./index/fresh-note";
 import { hash32, type NoteEntry } from "./index/format";
@@ -55,6 +55,24 @@ const QUIET_MS = 30_000; // an edited note is computed when it has been left alo
 const AGAIN_MS = 5 * 60_000; // after a failure
 const SHOW_EVERY_MS = 5_000; // during the first run, the views get the notes that are done so far
 
+interface Drawn {
+  map: CurrentMap | undefined;
+  places: Map<string, MapNote>;
+}
+
+// Two maps are the same when they have the same groups and the same notes in the same places.
+function sameMap(a: CurrentMap | undefined, b: CurrentMap | undefined): boolean {
+  if (!a || !b) return a === b;
+  return (
+    a.groups === b.groups &&
+    a.notes.length === b.notes.length &&
+    a.notes.every((n, i) => {
+      const m = b.notes[i]!;
+      return n.path === m.path && n.x === m.x && n.y === m.y && n.group === m.group && n.subgroup === m.subgroup;
+    })
+  );
+}
+
 export class Core {
   readonly index = new NoteIndex();
   readonly changed = new Signal(); // other notes or another map
@@ -71,8 +89,11 @@ export class Core {
   private again: ReturnType<typeof setTimeout> | undefined;
   private loading: Promise<void> | undefined;
   private last: Promise<void> = Promise.resolve();
-  private drawn: { map: CurrentMap | undefined; places: Map<string, MapNote> } | undefined;
-  private edgeCache: GraphEdges | undefined;
+  private drawn: Drawn | undefined; // cleared when something changes
+  private shown: Drawn | undefined; // what was drawn last, kept while the map and its notes are the same
+  private edgeCache: { file: ArrayBuffer | undefined; names: string[]; edges: GraphEdges } | undefined;
+  // The similar pairs of the table, as the table holds them: undefined until read, null when there is no usable table.
+  private similar: GraphEdges["similar"] | null | undefined;
   private closed = false;
 
   constructor(private readonly host: Host) {
@@ -84,7 +105,6 @@ export class Core {
     this.fresh = new FreshNote({ index, store: this.store, model: engine, vault });
     this.changed.on(() => {
       this.drawn = undefined;
-      this.edgeCache = undefined;
     });
     let shown = 0;
     this.indexer.onProgress = ({ state, done, total }) => {
@@ -119,8 +139,7 @@ export class Core {
     return this.work(async () => {
       await this.load();
       await this.indexer.scan();
-      if (this.maps.isOld()) await this.makeMap();
-      await this.writeEdges();
+      await this.writeEdges(await this.makeMapIfOld());
     });
   }
 
@@ -128,14 +147,22 @@ export class Core {
     return this.work(async () => {
       await this.load();
       await this.makeMap();
-      await this.writeEdges();
+      await this.writeEdges(true);
     });
   }
 
-  // Links and similar notes for the devices that only read: what the table says about the notes on the map.
+  // Links and similar notes for the page: the table, read with the notes that are on the map. A note in a folder that is
+  // left out or left off the map is no dot, so the page leaves it out here, and not in the table: a change of the
+  // settings then needs no write. The same object for as long as the table and the notes stay the same.
   edges(): GraphEdges {
-    this.edgeCache ??= (this.store.edgeFile && decodeEdges(this.store.edgeFile, this.host.markdownPaths())) || { links: [], similar: [] };
-    return this.edgeCache;
+    const file = this.store.edgeFile;
+    const names = this.host.markdownPaths().filter((path) => this.host.onMap(path) && this.host.vault.has(path));
+    const kept = this.edgeCache;
+    if (!kept || kept.file !== file || kept.names.length !== names.length || kept.names.some((path, i) => path !== names[i])) {
+      const edges = (file && decodeEdges(file, names)) || { links: [], similar: [] };
+      this.edgeCache = { file, names, edges };
+    }
+    return this.edgeCache!.edges;
   }
 
   // Also for new and deleted notes.
@@ -148,6 +175,9 @@ export class Core {
   noteRenamed(from: string, to: string): void {
     if (this.closed || !this.host.keepsIndex()) return;
     this.renamed.push([from, to]);
+    // The pairs are kept between maps, so the name moves in them now; the table is written by the next task.
+    const kept = this.keptSimilar([from]);
+    if (kept) this.similar = renameSimilar(kept, from, to);
     if (this.edited.delete(from)) this.edited.set(to, Date.now());
     this.wait(QUIET_MS);
   }
@@ -213,10 +243,13 @@ export class Core {
     this.progress.close();
   }
 
-  private draw(): NonNullable<Core["drawn"]> {
+  // The same object while the map and the notes it shows are the same: the index changes while it is computed, and the
+  // page keeps the group and the card that the user chose.
+  private draw(): Drawn {
     if (!this.drawn) {
       const map = this.maps.current();
-      this.drawn = { map, places: new Map(map?.notes.map((n) => [n.path, n])) };
+      if (!this.shown || !sameMap(this.shown.map, map)) this.shown = { map, places: new Map(map?.notes.map((n) => [n.path, n])) };
+      this.drawn = this.shown;
     }
     return this.drawn;
   }
@@ -239,8 +272,7 @@ export class Core {
     if (quiet.length === 0 && renamed.length === 0) return;
     await this.work(async () => {
       await this.indexer.apply(quiet, renamed);
-      if (this.maps.isOld()) await this.makeMap();
-      await this.writeEdges();
+      await this.writeEdges(await this.makeMapIfOld());
     });
   }
 
@@ -251,14 +283,42 @@ export class Core {
     await this.maps.build();
   }
 
-  // Only the computer that keeps the index writes the table, and only when its bytes change.
-  private async writeEdges(): Promise<void> {
+  // Returns true when the map was made.
+  private async makeMapIfOld(): Promise<boolean> {
+    if (!this.maps.isOld()) return false;
+    await this.makeMap();
+    return true;
+  }
+
+  // Only the computer that keeps the index writes the table, and only when its bytes change. The similar notes are
+  // compared all with all only when the map is made, or when there is no usable table: between two maps they keep
+  // their scores, and only the notes that were deleted or left off the map go.
+  private async writeEdges(mapMade: boolean): Promise<void> {
     await this.host.linksReady();
-    const { paths, vectors } = this.index.comparable((path) => this.host.onMap(path) && this.host.vault.has(path));
-    const near = await this.host.engine.near(vectors, paths.length);
     const links = this.host.allLinks().filter(({ from, to }) => from.endsWith(".md") && to.endsWith(".md"));
-    await this.store.saveEdges(encodeEdges({ links, similar: similarOf(paths, near) }));
-    this.edgeCache = undefined;
+    const shown = (path: string): boolean => this.host.onMap(path) && this.host.vault.has(path);
+    let similar = mapMade ? null : this.keptSimilar();
+    if (similar) {
+      similar = similar.filter(({ a, b }) => shown(a) && shown(b));
+    } else {
+      const { paths, vectors } = this.index.comparable(shown);
+      const near = await this.host.engine.near(vectors, paths.length);
+      similar = similarOf(paths, near);
+    }
+    this.similar = similar;
+    await this.store.saveEdges(encodeEdges({ links, similar }));
+  }
+
+  // The pairs of the table, read from the file the first time. Names that were renamed since the table was written are
+  // in `extra`, because the file knows the notes only by hash. Null when there is no table, or it cannot be read.
+  private keptSimilar(extra: string[] = []): GraphEdges["similar"] | null {
+    if (this.similar === undefined) {
+      const file = this.store.edgeFile;
+      if (!file) return null; // not remembered: the file may come in later
+      const edges = decodeEdges(file, [...this.host.markdownPaths(), ...extra]);
+      this.similar = edges ? edges.similar : null;
+    }
+    return this.similar;
   }
 
   // One after the other. A task never fails: what went wrong is in the status, and later everything is checked again.
