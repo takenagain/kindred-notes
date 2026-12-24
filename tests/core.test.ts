@@ -395,6 +395,22 @@ describe("the table of links and similar notes", () => {
     expect(scoreOf("food/Bread.md", "food/Rye.md") ?? 0).toBeCloseTo(c.index.likeness("food/Bread.md", "food/Rye.md"), 2);
   });
 
+  // A folder left out of the map keeps its similar pairs in the table: the page leaves them out when it reads, so
+  // taking the folder back in shows them again without a new similar pass.
+  test("a folder left out keeps its similar pairs in the table, and they are there again when it is taken back in", async () => {
+    vault.notes.set("sport/Run.md", "flour and water for a long run"); // shares words with the food notes
+    await core().update();
+    const inSport = (s: { a: string; b: string }) => s.a.startsWith("sport/") || s.b.startsWith("sport/");
+    const before = similarOnDisk().filter(inSport).length;
+    expect(before).toBeGreaterThan(0);
+    await core({ leaveOut: "sport/" }).update();
+    expect(similarOnDisk().filter(inSport).length).toBe(before);
+    await core().update();
+    const reader = core({ keepsIndex: false });
+    await reader.load();
+    expect(reader.edges().similar.filter(inSport).length).toBeGreaterThan(0);
+  });
+
   test("a table that cannot be read is made again from the notes", async () => {
     await core().update();
     disk.put("x/edges.bin", new Uint8Array(40).fill(9).buffer);

@@ -296,11 +296,11 @@ export class Core {
   private async writeEdges(mapMade: boolean): Promise<void> {
     await this.host.linksReady();
     const links = this.host.allLinks().filter(({ from, to }) => from.endsWith(".md") && to.endsWith(".md"));
+    // The pairs of notes left out or left off the map stay in the table: edges() leaves them out when it reads, so a
+    // folder that is taken back in shows its pairs again without a similar pass.
     const shown = (path: string): boolean => this.host.onMap(path) && this.host.vault.has(path);
     let similar = mapMade ? null : this.keptSimilar();
-    if (similar) {
-      similar = similar.filter(({ a, b }) => shown(a) && shown(b));
-    } else {
+    if (!similar) {
       const { paths, vectors } = this.index.comparable(shown);
       const near = await this.host.engine.near(vectors, paths.length);
       similar = similarOf(paths, near);
