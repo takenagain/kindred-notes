@@ -9,7 +9,6 @@ export interface Gestures {
   drag(dx: number, dy: number): void; // one pointer moved: pan
   pinch(x: number, y: number, dx: number, dy: number, factor: number): void; // two fingers: pan and zoom
   zoom(x: number, y: number, factor: number): void; // the wheel
-  key(event: KeyboardEvent): boolean; // true when the key was used
 }
 
 const MOUSE_REACH = 14;
@@ -105,8 +104,5 @@ export function attachGestures(canvas: HTMLCanvasElement, g: Gestures): void {
     { passive: false },
   );
 
-  canvas.addEventListener("keydown", (event) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
-    if (g.key(event)) event.preventDefault();
-  });
 }
+

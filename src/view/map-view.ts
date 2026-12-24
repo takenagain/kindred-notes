@@ -89,6 +89,7 @@ export class MapView extends ItemView implements HoverParent {
     this.addControls(el);
     this.message = el.createDiv({ cls: "kindred-map-message" });
     attachGestures(this.canvas, this.gestures());
+    this.registerDomEvent(el.win.document, "keydown", (event) => this.keyDown(event));
 
     this.registerEvent(app.workspace.on("file-open", () => this.apply()));
     this.registerEvent(app.workspace.on("css-change", () => this.restyle()));
@@ -529,7 +530,6 @@ export class MapView extends ItemView implements HoverParent {
         camera.zoomAt(x, y, factor);
         this.redraw();
       },
-      key: (event) => this.key(event),
     };
   }
 
@@ -564,6 +564,16 @@ export class MapView extends ItemView implements HoverParent {
     }
     if (event) menu.showAtMouseEvent(event);
     else menu.showAtPosition(at);
+  }
+
+  // The keys of the page while this page is the active one, whichever control of it has the focus: after a click on
+  // "Surroundings" the focus is on the page itself. Keys typed into a field are left to the field.
+  private keyDown(event: KeyboardEvent): void {
+    if (this.app.workspace.activeLeaf !== this.leaf || event.metaKey || event.ctrlKey || event.altKey) return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || target.matches("input, textarea, select, [contenteditable]")) return;
+    if (target !== target.ownerDocument.body && !this.contentEl.contains(target)) return;
+    if (this.key(event)) event.preventDefault();
   }
 
   private key(event: KeyboardEvent): boolean {
