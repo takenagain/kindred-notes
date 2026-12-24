@@ -125,10 +125,12 @@ export default class KindredNotesPlugin extends Plugin {
   }
 
   // Waits until Obsidian has resolved all links. Obsidian may have finished before this plugin loaded, then this is at
-  // once. Without Obsidian's wait (a future version), it never resolves: nothing is written from incomplete links.
+  // once. Without Obsidian's wait (a future version), the task fails and is tried again later: nothing is written from
+  // incomplete links, and the index keeps being updated.
   private linksReady(): Promise<void> {
     const { metadataCache } = this.app;
     const cache = metadataCache as unknown as LinkCache;
+    if (!cache.onCleanCache) return Promise.reject(new Error("This version of Obsidian does not say when its links are complete."));
     return new Promise<void>((resolve) => {
       const ask = (): boolean => {
         if (!cache.initialized) return false;
