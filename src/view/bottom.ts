@@ -7,7 +7,7 @@ class BottomList implements HoverParent {
   hoverPopover: HoverPopover | null = null;
   readonly el: HTMLElement;
   private readonly list: NoteList;
-  private path = "";
+  path = "";
 
   constructor(private readonly plugin: KindredNotesPlugin) {
     this.el = createDiv({ cls: "kindred-bottom" });
@@ -60,7 +60,8 @@ export class BottomLists {
       this.lists.delete(view);
     }
     for (const view of views) {
-      if (!view.file || !view.contentEl.isShown()) continue; // a tab in the background gets its list when it is opened
+      if (!view.file) continue;
+      if (this.lists.get(view)?.path === view.file.path && !view.contentEl.isShown()) continue; // renewed when the tab is opened
       const place = view.getMode() === "preview" ? readerOf(view).footer?.el : view.contentEl.querySelector(".markdown-source-view .cm-sizer");
       if (!place) continue;
       let list = this.lists.get(view);

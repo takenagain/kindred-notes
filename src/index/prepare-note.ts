@@ -1,5 +1,5 @@
 // A note before the model: its sections as the model will read them, and everything else the index keeps.
-import { lineKey, noteTitle, readLines, sectionInput, splitSections, type NoteText } from "../text/prepare";
+import { lineKey, noteTitle, readLines, sectionInput, splitSections, titleWords, type NoteText } from "../text/prepare";
 import { countWords } from "../text/words";
 import { DIMENSIONS, hash32, type NoteEntry } from "./format";
 
@@ -19,9 +19,10 @@ export function prepareNote(path: string, note: string | NoteText, repeated: Rea
   const sections = splitSections(lines, (key) => repeated.has(hash32(key)));
   const inputs = sections.map((s) => sectionInput(title, s));
   // A note without text is still found by its title, unless that is only a date.
-  if (sections.length === 0 && !generated && sectionInput(title, { line: 0, heading: "", text: "" })) {
+  const titleOnly = sections.length === 0 && !generated && titleWords(title) !== "";
+  if (titleOnly) {
     sections.push({ line: 0, heading: "", text: "x".repeat(FULL_WEIGHT) });
-    inputs.push(title);
+    inputs.push(titleWords(title));
   }
   return {
     path,
@@ -30,7 +31,7 @@ export function prepareNote(path: string, note: string | NoteText, repeated: Rea
     weights: Uint16Array.from(sections, (s) => Math.min(s.text.length, FULL_WEIGHT)),
     hashes: Uint32Array.from(inputs.flatMap((text) => [hash32(text), hash32(text, 0x9747b28c)])),
     // The title counts twice: a word in it says more than one in the text.
-    words: countWords([title, title, ...(inputs[0] === title ? [] : sections.map((s) => `${s.heading} ${s.text}`))]),
+    words: countWords([title, title, ...(titleOnly ? [] : sections.map((s) => `${s.heading} ${s.text}`))]),
     inputs,
   };
 }
