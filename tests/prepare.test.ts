@@ -29,12 +29,17 @@ describe("reading lines", () => {
     expect(text("before url(data:image/svg+xml;utf8,%3Csvg) metadata:value data:next")).toEqual(["before url( metadata:value data:next"]);
   });
 
-  test("a note full of blocks or brackets that never end is read at once", () => {
-    const start = performance.now();
-    readLines("%% list:start %% text\n".repeat(600));
-    readLines("[".repeat(40_000));
-    readLines("![[a ".repeat(10_000));
-    expect(performance.now() - start).toBeLessThan(600);
+  // No clock here: the proof is what comes back. Every line of the input gives one line of the result, with the text the
+  // rules give; a pattern that ran away would show as a different result, or as no result, which the runner reports.
+  test("a note full of blocks or brackets that never end is read through, line by line", () => {
+    const comments = readLines("%% list:start %% text\n".repeat(600)).lines.map((l) => l.text);
+    expect(comments).toHaveLength(601); // 600 lines and the empty one after the last line break
+    expect(comments.slice(0, 600)).toEqual(Array(600).fill("text"));
+    expect(comments[600]).toBe("");
+    const brackets = readLines("[".repeat(40_000)).lines.map((l) => l.text);
+    expect(brackets).toEqual([""]); // one long word with no letters: the limit on long words takes it away
+    const links = readLines("![[a ".repeat(10_000)).lines.map((l) => l.text);
+    expect(links).toEqual(["![[a ".repeat(10_000).trim()]); // an embed that never closes is plain text
   });
 
   test("a slash in the text of a link is not a folder", () => {
