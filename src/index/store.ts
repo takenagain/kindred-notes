@@ -62,6 +62,11 @@ export class IndexStore {
     return changed;
   }
 
+  // When the file for the entry of this note was written. 0 when there is none here.
+  writtenAt(path: string): number {
+    return Number(this.seen.get(notesFile(shardOf(path)))?.split(" ")[0] ?? 0);
+  }
+
   async saveNotes(shards: Iterable<number>): Promise<void> {
     const wanted = new Set(shards);
     if (wanted.size === 0) return;

@@ -381,15 +381,35 @@ describe("together with the computer", () => {
 });
 
 describe("between two starts of the app", () => {
-  test("the first time all notes are compared, and none is computed", async () => {
+  // Reading 3,500 notes fills hundreds of megabytes for a moment.
+  test("the first time only the notes are read that changed after the computer wrote their file", async () => {
+    vi.advanceTimersByTime(HOUR);
+    write("sport/Swim.md", "sourdough starter");
+    write("food/Yeast.md", "yeast and flour");
+    vault.times.set("food/Yeast.md", 1); // not in the index, whatever its date
     vault.reads = 0;
     const core = await start();
-    expect(vault.reads).toBe(4);
-    expect(model.texts).toEqual([]);
+    expect(vault.reads).toBe(4); // each of the two once for the comparison and once for the model
+    expect(await found(core, "sourdough")).toBe("sport/Swim.md");
+    expect(await found(core, "yeast")).toBe("food/Yeast.md");
     core.close();
     vault.reads = 0;
     await start();
-    expect(vault.reads).toBe(0);
+    expect(vault.reads).toBe(2); // the own ones: their text decides
+  });
+
+  test("that is made up for when the index is first read in a later start", async () => {
+    vi.advanceTimersByTime(HOUR);
+    write("sport/Swim.md", "sourdough starter");
+    vi.advanceTimersByTime(HOUR);
+    const first = make(model, () => keeps, device);
+    await first.update();
+    edit(first, "food/Yeast.md", "yeast and flour"); // the device writes down what it knows
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(device.kept).toBeDefined();
+    first.close();
+    const core = await start();
+    expect(await found(core, "sourdough")).toBe("sport/Swim.md");
   });
 
   test("own entries are there again without the model", async () => {

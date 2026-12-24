@@ -126,7 +126,7 @@ export class Core {
     this.fresh = new FreshNote({ index, store: this.store, model: engine, vault });
     const { recall, remember, visible, on } = host.guard;
     this.guard = new Guard({ recall, remember, visible, on: () => on() && !host.keepsIndex() });
-    this.own = new OwnNotes({ index, store: this.store, model: engine, vault, record: host.record, guard: this.guard, pause });
+    this.own = new OwnNotes({ index, store: this.store, model: engine, vault, record: host.record, guard: this.guard });
     this.pageEdges = new PageEdges({
       index,
       store: this.store,

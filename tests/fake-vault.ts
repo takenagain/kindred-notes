@@ -37,7 +37,7 @@ export class FakeDisk implements Files {
   readonly folders = new Set<string>();
   writes: string[] = [];
   reads: string[] = [];
-  private clock = 1;
+  private clock = 0;
 
   async exists(path: string): Promise<boolean> {
     return this.files.has(path) || this.folders.has(path);
@@ -60,7 +60,8 @@ export class FakeDisk implements Files {
     return file ? { mtime: file.mtime, size: file.data.byteLength } : null;
   }
   put(path: string, data: ArrayBuffer): void {
-    this.files.set(path, { data: data.slice(0), mtime: this.clock++ });
+    this.clock = Math.max(this.clock + 1, Date.now()); // every write has its own time
+    this.files.set(path, { data: data.slice(0), mtime: this.clock });
   }
 }
 

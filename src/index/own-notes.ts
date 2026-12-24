@@ -10,7 +10,7 @@ import { firstOf, prepareNote, sameEntry, sectionKey, vectorsOf, vectorsOfAll, w
 import type { IndexStore } from "./store";
 
 export interface Kept {
-  seen: number; // up to this time every change was noticed
+  seen: number; // up to this time every change was noticed, -Infinity when nobody has looked yet
   waiting: string[]; // notes that were not looked at yet
   notes: ArrayBuffer; // own entries, in the format of the index files
   folders: [name: string, vector: Int8Array][];
@@ -30,14 +30,15 @@ export interface OwnParts {
   vault: NoteSource & { changedAt(path: string): number };
   record: DeviceRecord;
   guard: Guard;
-  pause: () => Promise<void>;
 }
 
 const MOST_NOTES = 500; // about 4 MB
 const MOST_AT_ONCE = 200; // more notes than this need the model: a part of the index is not here yet, or a large import
 const MOST_COUNTED_MS = 5_000; // for one text. It takes less than a second, unless the system had stopped the app.
 const SHORTEST_REST_MS = 30;
+// Reading and comparing a note leaves about 300 kB behind for WebKit to clear away. It needs time for that.
 const SLICE_MS = 10;
+const SLICE_REST_MS = 50;
 
 export class OwnNotes {
   private readonly own = new Map<string, NoteEntry>();
@@ -46,6 +47,7 @@ export class OwnNotes {
   private readonly folders = new Map<string, Int8Array>(); // names of folders that the files do not know
   private readonly stuck = new Set<string>(); // notes that need the model: not read again before it may work
   private readonly started = new Map<number, Int8Array>(); // sections of a note whose work was interrupted
+  private isNew = true; // what changed before this device began to watch is not known yet
   private restUntil = 0;
   private sliceStart = 0;
 
@@ -65,15 +67,16 @@ export class OwnNotes {
     return this.parts.guard.reason || (this.stuck.size > MOST_AT_ONCE || (this.stuck.size > 0 && this.own.size >= MOST_NOTES) ? "many" : "");
   }
 
-  // Reads what was kept. Returns the notes that may have changed since: all of them the first time.
+  // Reads what was kept. Returns the notes that may have changed since. When nothing was kept, "refreshed" finds them.
   async open(): Promise<string[]> {
     const { vault, record } = this.parts;
     const kept = await record.read().catch(() => undefined);
     const notes = kept && decodeNotes(kept.notes); // null when another version of the plugin wrote them
-    if (!kept || !notes) return vault.paths();
+    if (!kept || !notes) return [];
+    this.isNew = kept.seen === -Infinity;
     for (const entry of notes) if (!this.own.has(entry.path)) this.own.set(entry.path, entry);
     for (const [name, vector] of kept.folders) this.folders.set(name, vector);
-    return [...new Set([...kept.waiting, ...vault.paths().filter((path) => vault.changedAt(path) >= kept.seen)])];
+    return [...new Set([...kept.waiting, ...(this.isNew ? [] : vault.paths().filter((path) => vault.changedAt(path) >= kept.seen))])];
   }
 
   // For a note that changed again.
@@ -92,9 +95,10 @@ export class OwnNotes {
   }
 
   // After the files were read: the own entries go over them again, unless the files say the same now. Returns the notes to
-  // look at: the own ones, because the text decides which version is right, and the ones that the files do not have.
+  // look at: the own ones, because the text decides which version is right, the ones that the files do not have, and the
+  // first time the ones that changed after the computer wrote their file.
   refreshed(): string[] {
-    const { index, vault } = this.parts;
+    const { index, vault, store } = this.parts;
     if (index.size === 0) return []; // no index yet: a computer makes it
     for (const [path, entry] of this.own) {
       if (index.get(path) !== entry) this.lay(entry);
@@ -108,7 +112,9 @@ export class OwnNotes {
       } else if (there !== vector) this.folders.delete(name);
     }
     this.stuck.clear();
-    return [...this.own.keys(), ...vault.paths().filter((path) => !index.get(path))];
+    const { isNew } = this;
+    this.isNew = false;
+    return [...this.own.keys(), ...vault.paths().filter((path) => !index.get(path) || (isNew && vault.changedAt(path) > store.writtenAt(path)))];
   }
 
   // The new name counts at once. Its text is compared later, because the title is part of it.
@@ -179,7 +185,7 @@ export class OwnNotes {
   async save(waiting: Iterable<string>): Promise<void> {
     const notes = [...this.own.values()];
     const used = new Set(notes.map((entry) => folderText(entry.path)));
-    const kept: Kept = { seen: Date.now(), waiting: [...waiting], notes: encodeNotes(notes), folders: [...this.folders].filter(([name]) => used.has(name)) };
+    const kept: Kept = { seen: this.isNew ? -Infinity : Date.now(), waiting: [...waiting], notes: encodeNotes(notes), folders: [...this.folders].filter(([name]) => used.has(name)) };
     // Without a storage the device looks at more notes at the next start, and that is all.
     await this.parts.record.write(kept).catch(() => undefined);
   }
@@ -192,6 +198,7 @@ export class OwnNotes {
     for (const name of this.folders.keys()) index.folders.delete(name);
     index.changed();
     for (const list of [this.own, this.files, this.folders, this.stuck, this.started]) list.clear();
+    this.isNew = true;
     guard.forget();
     void record.remove().catch(() => undefined);
   }
@@ -309,7 +316,7 @@ export class OwnNotes {
 
   private async breathe(): Promise<void> {
     if (performance.now() - this.sliceStart < SLICE_MS) return;
-    await this.parts.pause();
+    await new Promise((resolve) => setTimeout(resolve, SLICE_REST_MS));
     this.sliceStart = performance.now();
   }
 }
