@@ -2,7 +2,7 @@
 import type { StoredGroup } from "../map/types";
 import { shorten } from "./arrange";
 import type { Camera } from "./camera";
-import { chooseNames, type Name } from "./names";
+import { chooseNames, groupLabel, type Name } from "./names";
 
 export interface Dot {
   path: string;
@@ -165,7 +165,7 @@ export class MapPicture {
       const shown = scene.groups.filter((g, i) => scene.group < 0 || scene.group === i || scene.group === g.parent);
       const write = (g: StoredGroup, size: number, colour: string, must: boolean): void => {
         const { x, y } = camera.toScreen(g.x, g.y);
-        add(g.name, x, y, size, 600, colour, must);
+        add(groupLabel(g.name, camera.width * zoom), x, y, size, 600, colour, must);
       };
       if (zoom <= LARGE_GROUPS_TO) shown.filter((g) => g.parent < 0).forEach((g) => write(g, 15, style.text, true));
       if (zoom >= SMALLER_GROUPS_FROM) shown.filter((g) => g.parent >= 0).forEach((g) => write(g, 13, style.muted, false));

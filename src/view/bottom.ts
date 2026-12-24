@@ -17,7 +17,8 @@ class BottomList implements HoverParent {
     for (const type of ["mousedown", "pointerdown", "keydown"] as const) this.el.addEventListener(type, (event) => event.stopPropagation());
   }
 
-  async show(path: string): Promise<void> {
+  // resized: called after the list got its rows.
+  async show(path: string, resized: () => void): Promise<void> {
     if (path !== this.path) this.el.hide();
     this.path = path;
     const { core, settings } = this.plugin;
@@ -26,23 +27,30 @@ class BottomList implements HoverParent {
         if (path !== this.path) return;
         this.list.show(hits, path);
         this.el.toggle(hits.length > 0);
+        resized();
       })
       .catch((e: unknown) => console.error("Kindred Notes:", e));
   }
 }
 
-const TRIES = 10;
-const TRY_AGAIN_MS = 200;
+// Obsidian's renderer of the reading mode. It takes parts of a long note off the page while they are out of sight, and the
+// place below the text too, so that place cannot be looked up on the page. These two are not in the official interface.
+interface Reader {
+  footer?: { el: HTMLElement } | null;
+  updateFooter?(): void; // measure it again
+}
+
+function readerOf(view: MarkdownView): Reader {
+  return (view.previewMode as unknown as { renderer?: Reader }).renderer ?? {};
+}
 
 export class BottomLists {
   private readonly lists = new Map<MarkdownView, BottomList>();
-  private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly plugin: KindredNotesPlugin) {}
 
   // Call it when notes were opened or closed, or when the setting or the index changed.
-  update(tries = TRIES): void {
-    clearTimeout(this.timer);
+  update(): void {
     const views = this.plugin.settings.atBottom
       ? this.plugin.app.workspace.getLeavesOfType("markdown").flatMap(({ view }) => (view instanceof MarkdownView ? [view] : []))
       : [];
@@ -51,25 +59,18 @@ export class BottomLists {
       list.el.remove();
       this.lists.delete(view);
     }
-    let missing = false;
     for (const view of views) {
       if (!view.file) continue;
-      const place = view.contentEl.querySelector(view.getMode() === "preview" ? ".markdown-preview-view .mod-footer" : ".markdown-source-view .cm-sizer");
-      if (!place) {
-        missing = true;
-        continue;
-      }
+      const place = view.getMode() === "preview" ? readerOf(view).footer?.el : view.contentEl.querySelector(".markdown-source-view .cm-sizer");
+      if (!place) continue;
       let list = this.lists.get(view);
       if (!list) this.lists.set(view, (list = new BottomList(this.plugin)));
       if (list.el.parentElement !== place) place.append(list.el);
-      void list.show(view.file.path);
+      void list.show(view.file.path, () => readerOf(view).updateFooter?.());
     }
-    // In reading mode, Obsidian makes the place a moment after it says that the layout changed.
-    if (missing && tries > 0) this.timer = setTimeout(() => this.update(tries - 1), TRY_AGAIN_MS);
   }
 
   close(): void {
-    clearTimeout(this.timer);
     for (const list of this.lists.values()) list.el.remove();
     this.lists.clear();
   }

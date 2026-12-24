@@ -72,6 +72,10 @@
   flex-direction: column;
   gap: var(--size-4-2);
 }
+/* Below the menu of a side bar on a tablet. */
+.workspace-drawer .kindred-panel {
+  padding-top: var(--size-4-2);
+}
 .kindred-head {
   display: flex;
   align-items: flex-start;
@@ -191,22 +195,28 @@
   color: var(--text-normal);
   font-weight: var(--font-semibold);
 }
+/* Room for a finger, without moving the arrow away from the title's line. */
 .is-mobile .kindred-row .collapse-icon {
-  padding: var(--size-4-2);
-  margin: calc(-1 * var(--size-4-2)) 0;
+  width: 28px;
+  height: 40px;
+  margin-top: calc(-1 * var(--size-4-2));
+  margin-inline-start: -28px;
 }
 
 /* List at the bottom of a note */
 .kindred-bottom {
   min-width: 0;
   margin: var(--size-4-8) 0;
-  padding-top: var(--size-4-4);
+  padding: var(--size-4-4) 0 var(--view-bottom-spacing, 0); /* the bar of a phone */
   border-top: 1px solid var(--background-modifier-border);
   font-family: var(--font-interface);
 }
-/* Without backlinks below the text, Obsidian leaves room there to scroll past the end. The list takes that place. */
+/* Obsidian leaves room below the text, or below the backlinks, to scroll past the end. The list takes that place. */
 .markdown-source-view.mod-cm6 .cm-sizer:not(.has-backlinks):has(> .kindred-bottom) > .cm-contentContainer > .cm-content {
   padding-bottom: 0;
+}
+.markdown-source-view.mod-cm6 .cm-sizer.has-backlinks:has(> .kindred-bottom) > .embedded-backlinks {
+  min-height: 0;
 }
 .kindred-bottom-heading {
   margin-bottom: var(--size-4-2);
@@ -217,6 +227,8 @@
 
 /* Map */
 .workspace-leaf-content[data-type="kindred-map"] .view-content {
+  /* What Obsidian's bar at the bottom covers on a phone, and the home indicator on a tablet. Only for margins: it can be a 0 without a unit. */
+  --kindred-covered: var(--view-bottom-spacing, var(--safe-area-inset-bottom, 0));
   position: relative;
   padding: 0;
   overflow: hidden;
@@ -247,9 +259,10 @@
   pointer-events: none;
 }
 .kindred-map-left {
+  bottom: var(--size-4-2);
   left: var(--size-4-2);
   max-width: min(260px, 45%);
-  max-height: calc(100% - var(--size-4-4));
+  margin-bottom: var(--kindred-covered);
   align-items: flex-start;
 }
 .kindred-map-right {
@@ -300,6 +313,9 @@ button.kindred-map-group {
   text-align: start;
   white-space: normal;
 }
+.is-mobile button.kindred-map-group {
+  min-height: 40px;
+}
 button.kindred-map-group:hover,
 button.kindred-map-group.is-active {
   background-color: var(--background-modifier-hover);
@@ -338,19 +354,20 @@ button.kindred-map-group.is-active {
 }
 .kindred-map-message.is-small {
   inset: auto 0 var(--size-4-2);
+  margin-bottom: var(--kindred-covered);
   padding: 0;
 }
 .kindred-card {
   position: absolute;
   z-index: 1;
   right: var(--size-4-4);
-  bottom: calc(var(--size-4-4) + var(--safe-area-inset-bottom, 0px));
+  bottom: var(--size-4-4);
   left: var(--size-4-4);
   display: flex;
   align-items: center;
   gap: var(--size-4-3);
   max-width: 480px;
-  margin: 0 auto;
+  margin: 0 auto var(--kindred-covered);
   padding: var(--size-4-3);
 }
 .kindred-card-text {

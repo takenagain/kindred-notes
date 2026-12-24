@@ -10,8 +10,15 @@ export interface Name {
   must: boolean; // move it up or down rather than leave it out
 }
 
+export const NARROW = 600; // pixels
+
 const GAP = 3;
 const MOVES = [0, 1, -1, 2, -2, 3, -3]; // in heights
+
+// mapWidth: how wide the whole map is at the moment. On a phone, longer names would hide most of the dots.
+export function groupLabel(name: string, mapWidth: number): string {
+  return mapWidth < NARROW ? name.split(", ")[0]! : name;
+}
 
 // The names that come first win.
 export function chooseNames<T extends Name>(names: T[], box: Box): T[] {

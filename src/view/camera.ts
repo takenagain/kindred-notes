@@ -7,6 +7,13 @@ export interface Area {
   bottom: number;
 }
 
+// Pixels at the edges of the screen that lie under something else.
+export interface Covered {
+  left: number;
+  top: number;
+  bottom: number;
+}
+
 export interface View {
   x: number; // of the centre, on the map
   y: number;
@@ -16,6 +23,7 @@ export interface View {
 const FARTHEST = 0.5; // half the size at which everything fits
 const NEAREST = 60;
 const MARGIN = 0.92;
+const FREE: Covered = { left: 0, top: 0, bottom: 0 };
 
 export class Camera {
   width = 1;
@@ -49,21 +57,23 @@ export class Camera {
     const zoom = this.zoom;
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
-    this.whole = this.scaleFor(this.area);
+    this.whole = this.scaleFor(this.area, FREE);
     this.scale = this.whole * zoom;
   }
 
   // Shows an area. The first call sets the limits of the map.
-  fit(area: Area): void {
+  fit(area: Area, covered = FREE): void {
     this.area = area;
-    this.whole = this.scaleFor(area);
-    this.show(area);
+    this.whole = this.scaleFor(area, FREE);
+    this.show(area, covered);
   }
 
-  // covered: how many pixels on the left lie under something else.
-  show(area: Area, covered = 0): void {
+  show(area: Area, covered = FREE): void {
     this.scale = Math.min(this.scaleFor(area, covered), this.whole * NEAREST);
-    this.centre = { x: (area.left + area.right) / 2 - covered / 2 / this.scale, y: (area.top + area.bottom) / 2 };
+    this.centre = {
+      x: (area.left + area.right) / 2 - covered.left / 2 / this.scale,
+      y: (area.top + area.bottom) / 2 - (covered.top - covered.bottom) / 2 / this.scale,
+    };
   }
 
   toScreen(x: number, y: number): { x: number; y: number } {
@@ -90,9 +100,9 @@ export class Camera {
     this.centre = { x: Math.max(left, Math.min(right, x)), y: Math.max(top, Math.min(bottom, y)) };
   }
 
-  private scaleFor(area: Area, covered = 0): number {
+  private scaleFor(area: Area, covered: Covered): number {
     const [w, h] = [Math.max(1e-9, area.right - area.left), Math.max(1e-9, area.bottom - area.top)];
-    return Math.min(Math.max(1, this.width - covered) / w, this.height / h) * MARGIN;
+    return Math.min(Math.max(1, this.width - covered.left) / w, Math.max(1, this.height - covered.top - covered.bottom) / h) * MARGIN;
   }
 }
 

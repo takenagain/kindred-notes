@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { arrange, placeLabels, shorten } from "../src/view/arrange";
 import { between, Camera } from "../src/view/camera";
-import { chooseNames } from "../src/view/names";
+import { chooseNames, groupLabel } from "../src/view/names";
 import { folderOf } from "../src/view/words";
 
 const scores = [0.8, 0.75, 0.7, 0.6, 0.55, 0.5, 0.45, 0.4];
@@ -115,10 +115,19 @@ describe("moving the camera", () => {
     const camera = new Camera();
     camera.resize(800, 500);
     camera.fit(square);
-    camera.show({ left: 100, top: 100, right: 200, bottom: 200 }, 300);
+    camera.show({ left: 100, top: 100, right: 200, bottom: 200 }, { left: 300, top: 0, bottom: 0 });
     expect(camera.toScreen(150, 150).x).toBeCloseTo(550, 6);
     expect(camera.toScreen(100, 150).x).toBeGreaterThan(300);
     expect(camera.toScreen(200, 150).x).toBeLessThan(800);
+  });
+
+  test("shows an area between bars at the top and the bottom, from the first view on", () => {
+    const camera = new Camera();
+    camera.resize(400, 800);
+    camera.fit({ left: 0, top: 0, right: 100, bottom: 1000 }, { left: 0, top: 50, bottom: 150 });
+    expect(camera.toScreen(50, 500).y).toBeCloseTo(350, 6);
+    expect(camera.toScreen(50, 0).y).toBeGreaterThan(50);
+    expect(camera.toScreen(50, 1000).y).toBeLessThan(650);
   });
 
   test("says which part of the map is on the screen", () => {
@@ -158,6 +167,14 @@ describe("names on the map", () => {
     const shown = chooseNames([name("edge", 5, 100, true), name("outside", 900, 100, true)], box);
     expect(shown.map((n) => n.text)).toEqual(["edge"]);
     expect(shown[0]!.x).toBeGreaterThanOrEqual(30);
+  });
+});
+
+describe("the name of a group", () => {
+  test("is one word while the whole map is as narrow as a phone", () => {
+    expect(groupLabel("Kubernetes, Docker, proxmox", 390)).toBe("Kubernetes");
+    expect(groupLabel("Kubernetes, Docker, proxmox", 800)).toBe("Kubernetes, Docker, proxmox");
+    expect(groupLabel("Postgrad MSc", 390)).toBe("Postgrad MSc");
   });
 });
 
