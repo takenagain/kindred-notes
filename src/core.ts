@@ -1,4 +1,5 @@
 // Everything behind the views: the index, the open note, search and the map. Does not know Obsidian.
+import { decodeEdges, encodeEdges, similarOf, type GraphEdges } from "./index/edges";
 import type { NoteSource } from "./index/indexer";
 import { FreshNote } from "./index/fresh-note";
 import { hash32, type NoteEntry } from "./index/format";
@@ -14,10 +15,13 @@ export interface Host {
   files: Files;
   folder: string; // where the index is
   vault: NoteSource;
-  engine: Pick<Engine, "embed" | "question" | "map">;
+  engine: Pick<Engine, "embed" | "question" | "map" | "near">;
   keepsIndex(): boolean; // one computer does, all other devices read
   onMap(path: string): boolean;
   linksFrom(path: string): string[]; // the notes that a note links to
+  allLinks(): { from: string; to: string; count: number }[]; // every link between notes, with its count
+  markdownPaths(): string[]; // every Markdown file of the vault, also those left out of the index
+  linksReady(): Promise<void>; // resolves when Obsidian has all links, also when that was before this plugin loaded
   pause(): Promise<void>;
 }
 
@@ -68,6 +72,7 @@ export class Core {
   private loading: Promise<void> | undefined;
   private last: Promise<void> = Promise.resolve();
   private drawn: { map: CurrentMap | undefined; places: Map<string, MapNote> } | undefined;
+  private edgeCache: GraphEdges | undefined;
   private closed = false;
 
   constructor(private readonly host: Host) {
@@ -75,9 +80,12 @@ export class Core {
     const { index } = this;
     this.store = new IndexStore(files, folder, index);
     this.indexer = new Indexer({ index, store: this.store, model: engine, vault, pause });
-    this.maps = new MapMaker({ index, store: this.store, vault, engine, pause, includes: (path) => host.onMap(path) && vault.has(path) });
+    this.maps = new MapMaker({ index, store: this.store, vault, engine, pause, includes: (path) => host.onMap(path) && vault.has(path), links: () => host.allLinks() });
     this.fresh = new FreshNote({ index, store: this.store, model: engine, vault });
-    this.changed.on(() => (this.drawn = undefined));
+    this.changed.on(() => {
+      this.drawn = undefined;
+      this.edgeCache = undefined;
+    });
     let shown = 0;
     this.indexer.onProgress = ({ state, done, total }) => {
       if (state === "idle") return;
@@ -112,6 +120,7 @@ export class Core {
       await this.load();
       await this.indexer.scan();
       if (this.maps.isOld()) await this.makeMap();
+      await this.writeEdges();
     });
   }
 
@@ -119,7 +128,14 @@ export class Core {
     return this.work(async () => {
       await this.load();
       await this.makeMap();
+      await this.writeEdges();
     });
+  }
+
+  // Links and similar notes for the devices that only read: what the table says about the notes on the map.
+  edges(): GraphEdges {
+    this.edgeCache ??= (this.store.edgeFile && decodeEdges(this.store.edgeFile, this.host.markdownPaths())) || { links: [], similar: [] };
+    return this.edgeCache;
   }
 
   // Also for new and deleted notes.
@@ -224,12 +240,25 @@ export class Core {
     await this.work(async () => {
       await this.indexer.apply(quiet, renamed);
       if (this.maps.isOld()) await this.makeMap();
+      await this.writeEdges();
     });
   }
 
+  // The links of the map need every link, so the map waits for Obsidian.
   private async makeMap(): Promise<void> {
     this.say({ work: "map", done: 0, total: 0 });
+    await this.host.linksReady();
     await this.maps.build();
+  }
+
+  // Only the computer that keeps the index writes the table, and only when its bytes change.
+  private async writeEdges(): Promise<void> {
+    await this.host.linksReady();
+    const { paths, vectors } = this.index.comparable((path) => this.host.onMap(path) && this.host.vault.has(path));
+    const near = await this.host.engine.near(vectors, paths.length);
+    const links = this.host.allLinks().filter(({ from, to }) => from.endsWith(".md") && to.endsWith(".md"));
+    await this.store.saveEdges(encodeEdges({ links, similar: similarOf(paths, near) }));
+    this.edgeCache = undefined;
   }
 
   // One after the other. A task never fails: what went wrong is in the status, and later everything is checked again.

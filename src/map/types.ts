@@ -16,4 +16,4 @@ export interface StoredMap {
   groups: StoredGroup[];
 }
 
-export const MAP_FORMAT = 1;
+export const MAP_FORMAT = 2; // 2: the links of the vault take part in the layout

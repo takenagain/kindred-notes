@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Core } from "../src/core";
+import { SIMILAR_PER_NOTE } from "../src/index/edges";
 import { buildMap } from "../src/map/build";
+import { neighbours } from "../src/map/neighbours";
 import type { MapInput } from "../src/map/build";
 import { finderFor } from "../src/mcp/finder";
 import { FakeDisk, FakeModel, FakeVault } from "./fake-vault";
@@ -9,9 +11,11 @@ let vault: FakeVault;
 let disk: FakeDisk;
 let model: FakeModel;
 let maps: number; // how many were made
+let links: { from: string; to: string; count: number }[]; // what Obsidian resolved
+let ready: Promise<void>; // when Obsidian has all links
 const cores: Core[] = [];
 
-function core(options: { keepsIndex?: boolean } = {}): Core {
+function core(options: { keepsIndex?: boolean; leaveOut?: string } = {}): Core {
   const engine = {
     embed: (texts: string[]) => model.embed(texts),
     question: (text: string) => model.question(text),
@@ -20,8 +24,27 @@ function core(options: { keepsIndex?: boolean } = {}): Core {
       for (let i = 0; i < 1000; i++) await Promise.resolve(); // it takes a while
       return buildMap(input);
     },
+    near: async (vectors: Float32Array, count: number) => neighbours(vectors, count, SIMILAR_PER_NOTE),
   };
-  const made = new Core({ files: disk, folder: "x", vault, engine, keepsIndex: () => options.keepsIndex ?? true, onMap: (path) => !path.startsWith("recipes/"), linksFrom: (path) => (path === "food/food.md" ? ["food/Bread.md"] : []), pause: () => Promise.resolve() });
+  // Left out of the index: not in the vault as far as the index is concerned, but still a Markdown file.
+  const left = (path: string): boolean => options.leaveOut !== undefined && path.startsWith(options.leaveOut);
+  const made = new Core({
+    files: disk,
+    folder: "x",
+    vault: {
+      paths: () => vault.paths().filter((path) => !left(path)),
+      has: (path) => !left(path) && vault.has(path),
+      read: (path) => vault.read(path),
+    },
+    engine,
+    keepsIndex: () => options.keepsIndex ?? true,
+    onMap: (path) => !path.startsWith("recipes/"),
+    linksFrom: (path) => (path === "food/food.md" ? ["food/Bread.md"] : []),
+    allLinks: () => links,
+    markdownPaths: () => vault.paths(),
+    linksReady: () => ready,
+    pause: () => Promise.resolve(),
+  });
   cores.push(made);
   return made;
 }
@@ -33,6 +56,8 @@ beforeEach(() => {
   disk = new FakeDisk();
   model = new FakeModel();
   maps = 0;
+  links = [];
+  ready = Promise.resolve();
   vault.notes.set("food/Bread.md", "# Dough\nflour and water\n\n# Oven\n" + "hot stone and steam ".repeat(20));
   vault.notes.set("food/Rye.md", "rye flour and water");
   vault.notes.set("sport/Run.md", "a long run with new shoes");
@@ -168,6 +193,95 @@ describe("on the computer that keeps the index", () => {
     c.close();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(model.texts).toEqual([]);
+  });
+});
+
+describe("the table of links and similar notes", () => {
+  const writes = () => disk.writes.filter((w) => w.endsWith("edges.bin")).length;
+
+  test("the computer writes it, and a device that only reads gets the links and the similar notes", async () => {
+    links = [
+      { from: "food/Bread.md", to: "food/Rye.md", count: 2 },
+      { from: "food/Bread.md", to: "recipes/Pie.md", count: 1 },
+      { from: "food/Bread.md", to: "food/Bread.md", count: 5 },
+    ];
+    const keeper = core();
+    await keeper.update();
+    expect(writes()).toBe(1);
+    const reader = core({ keepsIndex: false });
+    await reader.load();
+    const edges = reader.edges();
+    expect(edges.links).toHaveLength(2);
+    expect(edges.links).toEqual(
+      expect.arrayContaining([
+        { from: "food/Bread.md", to: "food/Rye.md", count: 2 },
+        { from: "food/Bread.md", to: "recipes/Pie.md", count: 1 },
+      ]),
+    );
+    const pair = edges.similar.find((s) => [s.a, s.b].sort().join() === "food/Bread.md,food/Rye.md")!;
+    expect(pair.score).toBeCloseTo(keeper.index.likeness("food/Bread.md", "food/Rye.md"), 2);
+    expect(pair.score).toBeGreaterThan(0);
+  });
+
+  test("a device that only reads never writes it", async () => {
+    await core().update();
+    const before = writes();
+    await core({ keepsIndex: false }).update();
+    expect(writes()).toBe(before);
+  });
+
+  test("the second update without changes writes nothing, and an edited note one write", async () => {
+    const c = core();
+    await c.update();
+    const first = writes();
+    await c.update();
+    expect(writes()).toBe(first);
+    vault.notes.set("sport/Run.md", "rye flour and a long run");
+    c.noteEdited("sport/Run.md");
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(writes()).toBe(first + 1);
+  });
+
+  test("a renamed note keeps its links", async () => {
+    links = [{ from: "food/Bread.md", to: "food/Rye.md", count: 2 }];
+    const c = core();
+    await c.update();
+    vault.notes.set("food/Rye bread.md", vault.notes.get("food/Rye.md")!);
+    vault.notes.delete("food/Rye.md");
+    links = [{ from: "food/Bread.md", to: "food/Rye bread.md", count: 2 }];
+    c.noteRenamed("food/Rye.md", "food/Rye bread.md");
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(c.edges().links).toEqual([{ from: "food/Bread.md", to: "food/Rye bread.md", count: 2 }]);
+  });
+
+  test("nothing is written before Obsidian has all links", async () => {
+    links = [{ from: "food/Bread.md", to: "food/Rye.md", count: 2 }];
+    let done!: () => void;
+    ready = new Promise<void>((resolve) => (done = resolve));
+    const c = core();
+    const update = c.update();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(writes()).toBe(0);
+    expect(disk.files.has("x/edges.bin")).toBe(false);
+    done();
+    await update;
+    expect(writes()).toBe(1);
+  });
+
+  test("a link to a note that is left out of the index is still in the table", async () => {
+    links = [{ from: "food/Bread.md", to: "recipes/Pie.md", count: 1 }];
+    await core({ leaveOut: "recipes/" }).update();
+    const reader = core({ keepsIndex: false, leaveOut: "recipes/" });
+    await reader.load();
+    expect(reader.edges().links).toEqual([{ from: "food/Bread.md", to: "recipes/Pie.md", count: 1 }]);
+  });
+
+  test("a damaged table is refused: no links, no similar notes", async () => {
+    await core().update();
+    disk.put("x/edges.bin", new Uint8Array(40).fill(9).buffer);
+    const reader = core({ keepsIndex: false });
+    await reader.load();
+    expect(reader.edges()).toEqual({ links: [], similar: [] });
   });
 });
 

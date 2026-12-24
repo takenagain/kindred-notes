@@ -14,6 +14,7 @@ export interface Files {
 
 const SHARED = "shared.bin";
 const MAP = "map.json";
+const EDGES = "edges.bin";
 const AT_ONCE = 8;
 
 const notesFile = (shard: number): string => `notes-${shard.toString().padStart(2, "0")}.bin`;
@@ -21,6 +22,7 @@ const notesFile = (shard: number): string => `notes-${shard.toString().padStart(
 export class IndexStore {
   repeated: ReadonlySet<number> = new Set();
   map: StoredMap | undefined;
+  edgeFile: ArrayBuffer | undefined; // the table of links and similar notes, as it is on disk (see edges.ts)
   private readonly seen = new Map<string, string>(); // file name to size and time of what is in memory
 
   constructor(
@@ -47,6 +49,10 @@ export class IndexStore {
     };
     file(SHARED, (data) => this.useShared(data));
     file(MAP, (data) => this.useMap(data));
+    file(EDGES, (data) => {
+      this.edgeFile = data;
+      return true;
+    });
     for (let shard = 0; shard < SHARDS; shard++) file(notesFile(shard), (data) => this.useNotes(shard, data));
     await Promise.all(
       Array.from({ length: AT_ONCE }, async () => {
@@ -72,6 +78,13 @@ export class IndexStore {
   async saveMap(map: StoredMap): Promise<void> {
     this.map = map;
     await this.write(MAP, new TextEncoder().encode(JSON.stringify(map)).buffer as ArrayBuffer);
+  }
+
+  // Writes the table only when its bytes differ from what is on disk, so that sync uploads nothing new.
+  async saveEdges(data: ArrayBuffer): Promise<void> {
+    if (this.edgeFile && same(this.edgeFile, data)) return;
+    await this.write(EDGES, data);
+    this.edgeFile = data;
   }
 
   private useShared(data: ArrayBuffer): boolean {
@@ -113,4 +126,10 @@ export class IndexStore {
     const stat = await this.files.stat(`${this.folder}/${name}`);
     return stat ? `${stat.mtime} ${stat.size}` : undefined;
   }
+}
+
+function same(a: ArrayBuffer, b: ArrayBuffer): boolean {
+  if (a.byteLength !== b.byteLength) return false;
+  const [x, y] = [new Uint8Array(a), new Uint8Array(b)];
+  return x.every((byte, i) => byte === y[i]);
 }

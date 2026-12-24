@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { Indexer } from "../src/index/indexer";
 import { NoteIndex } from "../src/index/note-index";
 import { IndexStore } from "../src/index/store";
-import { buildMap } from "../src/map/build";
+import { buildMap, type MapInput } from "../src/map/build";
 import { MapMaker } from "../src/map/map-maker";
 import { FakeDisk, FakeModel, FakeVault } from "./fake-vault";
 
@@ -15,6 +15,8 @@ let indexer: Indexer;
 let maker: MapMaker;
 let builds = 0;
 let words: string[];
+let links: { from: string; to: string }[];
+let inputs: MapInput[];
 
 beforeEach(async () => {
   vault = new FakeVault();
@@ -23,6 +25,8 @@ beforeEach(async () => {
   index = new NoteIndex();
   builds = 0;
   words = [];
+  links = [];
+  inputs = [];
   for (let i = 0; i < 30; i++) {
     vault.notes.set(`food/Bread ${"abcdefghijklmnopqrstuvwxyzABCD"[i]}.md`, `flour water oven dough yeast loaf ${i}`);
     vault.notes.set(`sport/Run ${"abcdefghijklmnopqrstuvwxyzABCD"[i]}.md`, `marathon training shoes distance pace ${i}`);
@@ -33,8 +37,12 @@ beforeEach(async () => {
   await indexer.scan();
   maker = new MapMaker({
     index, store, vault,
-    engine: { map: async (input) => (builds++, buildMap(input)), embed: (texts, asQuestions) => (asQuestions && words.push(...texts), model.embed(texts)) },
+    engine: {
+      map: async (input) => (builds++, inputs.push(input), buildMap(input)),
+      embed: (texts, asQuestions) => (asQuestions && words.push(...texts), model.embed(texts)),
+    },
     includes: (path) => !path.startsWith("templates/"),
+    links: () => links,
     pause: () => Promise.resolve(),
   });
 });
@@ -106,6 +114,19 @@ describe("the map", () => {
     const colourOf = (word: RegExp) => store.map!.groups.find((g) => g.parent === -1 && store.map!.notes.some((n) => word.test(n[0]) && store.map!.groups[n[3]] === g))!.colour;
     expect(before.map((b) => b[1])).toContain(colourOf(/Bread a/));
     expect(before.map((b) => b[1])).toContain(colourOf(/Run a/));
+  });
+
+  test("links between notes on the map reach the layout once each, and links to notes off the map do not", async () => {
+    links = [
+      { from: "food/Bread a.md", to: "sport/Run a.md" },
+      { from: "sport/Run a.md", to: "food/Bread a.md" },
+      { from: "food/Bread a.md", to: "templates/Day.md" },
+      { from: "food/Bread a.md", to: "food/Bread a.md" },
+    ];
+    await maker.build();
+    const paths = store.map!.notes.map((n) => n[0]);
+    const pairs = inputs[0]!.links.map(([a, b]) => [paths[a], paths[b]]);
+    expect(pairs).toEqual([["food/Bread a.md", "sport/Run a.md"]]);
   });
 
   test("there is no map before one was made", () => {
