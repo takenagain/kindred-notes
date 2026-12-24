@@ -5,6 +5,7 @@ import { noteTitle } from "../text/prepare";
 import { between, Camera, type Area, type Covered, type View } from "./camera";
 import { MapPicture, type Dot, type Scene } from "./map-picture";
 import { NARROW } from "./names";
+import { createModeSwitch } from "./mode-switch";
 import { Tip } from "./tip";
 import { colourStyle, folderOf, plural } from "./words";
 
@@ -61,7 +62,7 @@ export class MapView extends ItemView {
   }
 
   getDisplayText(): string {
-    return "Map of notes";
+    return "Graph";
   }
 
   async onOpen(): Promise<void> {
@@ -112,6 +113,8 @@ export class MapView extends ItemView {
 
   private addControls(el: HTMLElement): void {
     const left = el.createDiv({ cls: "kindred-map-left" });
+    // Above the groups button: the two can never cover each other.
+    createModeSwitch(left, "topics", (mode) => void this.plugin.showGraph(mode, this.leaf));
     this.listButton = left.createEl("button", { cls: "kindred-map-button" });
     setIcon(this.listButton.createSpan(), "list");
     this.listButton.createSpan({ text: "Groups" });

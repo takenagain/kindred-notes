@@ -1,0 +1,90 @@
+// Obsidian's own graph page is internal: the internal plugin "graph", its views and its options. Everything
+// that touches it is in this file. Each step checks what is there and never throws, so a future Obsidian that
+// moves these parts only takes the Links mode away.
+import type { App, ItemView, WorkspaceLeaf } from "obsidian";
+
+export type CoreKind = "graph" | "localgraph";
+
+// The parts of the internal plugin that this plugin uses.
+export interface CorePlugin {
+  enabled: boolean;
+  instance?: { options?: unknown; saveOptions?: () => void };
+  views?: Partial<Record<CoreKind, (leaf: WorkspaceLeaf) => unknown>>;
+  loadData?: () => Promise<unknown>;
+}
+
+// The core plugin's own source for page previews. Obsidian calls it "graph".
+const HOVER_SOURCE = "graph";
+
+// What this file needs from the app, without its internal types.
+interface Host {
+  internalPlugins?: { getPluginById?: (id: string) => CorePlugin | null | undefined };
+  workspace?: {
+    registerHoverLinkSource?: (id: string, info: { display: string; defaultMod: boolean }) => void;
+    unregisterHoverLinkSource?: (id: string) => void;
+  };
+}
+
+function host(app: App): Host {
+  return app as unknown as Host;
+}
+
+export function corePlugin(app: App): CorePlugin | undefined {
+  try {
+    return host(app).internalPlugins?.getPluginById?.("graph") ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function coreOn(app: App): boolean {
+  return corePlugin(app)?.enabled === true;
+}
+
+// Whether this Obsidian offers its graph views to other plugins.
+export function offersGraph(app: App): boolean {
+  const views = corePlugin(app)?.views;
+  return typeof views?.graph === "function" && typeof views?.localgraph === "function";
+}
+
+// The views read their options from the instance. With the core plugin on, it reads graph.json itself. With it off,
+// this does, before the first view is made, and again when a page is opened (`always`), because sync may have
+// brought a newer file.
+export async function loadCoreOptions(app: App, always: boolean): Promise<void> {
+  const plugin = corePlugin(app);
+  const instance = plugin?.instance;
+  if (!plugin || !instance || !plugin.loadData) return;
+  const known = instance.options !== undefined;
+  if (known && (plugin.enabled || !always)) return;
+  try {
+    instance.options = (await plugin.loadData()) || {};
+  } catch {
+    // The views keep the options they have.
+  }
+}
+
+// The view that Obsidian makes for one of its kinds, with our type and title. Undefined when Obsidian does not offer it.
+export function makeCoreView(app: App, kind: CoreKind, leaf: WorkspaceLeaf, type: string, title: string): ItemView | undefined {
+  const views = corePlugin(app)?.views;
+  try {
+    const view = views?.[kind]?.(leaf) as ItemView | undefined;
+    if (!view) return undefined;
+    view.getViewType = () => type;
+    view.getDisplayText = () => title;
+    return view;
+  } catch {
+    return undefined;
+  }
+}
+
+// The same as the time-lapse of the core graph. The view must be one that makeCoreView made.
+export function startTimelapse(view: unknown): void {
+  (view as { dataEngine?: { renderProgression?: () => void } }).dataEngine?.renderProgression?.();
+}
+
+// Page previews of the graph need a source when the core plugin is off. With it on, the core plugin registers its own.
+export function setHoverSource(app: App, on: boolean): void {
+  const workspace = host(app).workspace;
+  if (on) workspace?.registerHoverLinkSource?.(HOVER_SOURCE, { display: "Graph view", defaultMod: false });
+  else workspace?.unregisterHoverLinkSource?.(HOVER_SOURCE);
+}

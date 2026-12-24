@@ -1,4 +1,4 @@
-import { Keymap, Notice, Platform, Plugin, TFile, type Events, type TAbstractFile, type UserEvent } from "obsidian";
+import { ItemView, Keymap, Notice, Platform, Plugin, TFile, type App, type EventRef, type Events, type Menu, type TAbstractFile, type UserEvent, type Workspace, type WorkspaceLeaf } from "obsidian";
 import workerSource from "worker-source";
 import { Core } from "./core";
 import { Engine, type WorkerLike } from "./engine/engine";
@@ -7,9 +7,12 @@ import { finderFor } from "./mcp/finder";
 import { KindredSettingTab } from "./settings";
 import { isInside, mergeSettings, type Settings } from "./settings-data";
 import { BottomLists } from "./view/bottom";
+import { coreOn, corePlugin, loadCoreOptions, setHoverSource, startTimelapse } from "./view/core-graph";
 import { MapView, VIEW_MAP } from "./view/map-view";
 import { HOVER_SOURCE } from "./view/note-list";
 import { RelatedView, VIEW_RELATED } from "./view/panel";
+import { registerLinkViews, VIEW_LINKS, VIEW_LOCAL } from "./view/links-view";
+import { MODE_KEY, storedMode, type Mode } from "./view/mode-switch";
 
 const MODEL = "leaf-ir-256.bin";
 const AGENTS_PLUGIN = "local-vault-mcp";
@@ -76,19 +79,36 @@ export default class KindredNotesPlugin extends Plugin {
     this.agents = new AgentTools(finderFor(this.core), (path) => vault.getFileByPath(path));
     this.bottom = new BottomLists(this);
 
+    // Before the views: tabs that are restored at start need the options of the graph.
+    await loadCoreOptions(this.app, false);
     this.registerView(VIEW_RELATED, (leaf) => new RelatedView(leaf, this));
     this.registerView(VIEW_MAP, (leaf) => new MapView(leaf, this));
+    registerLinkViews(this);
     this.registerHoverLinkSource(HOVER_SOURCE, { display: this.manifest.name, defaultMod: true });
+    if (!coreOn(this.app)) setHoverSource(this.app, true);
     this.addSettingTab(new KindredSettingTab(this.app, this));
-    this.addRibbonIcon("map", "Open map of notes", () => void this.openMap());
+    this.addRibbonIcon("git-fork", "Open graph", () => void this.openGraph());
     this.addCommand({ id: "open-related", name: "Open related notes", callback: () => void this.openRelated() });
-    this.addCommand({ id: "open-map", name: "Open map of notes", callback: () => void this.openMap() });
+    // Cmd+G is taken by the core plugin while it is on.
+    this.addCommand({ id: "open-graph", name: "Open graph", hotkeys: coreOn(this.app) ? [] : [{ modifiers: ["Mod"], key: "G" }], callback: () => void this.openGraph() });
+    this.addCommand({ id: "open-links", name: "Open graph of links", callback: () => void this.openGraph("links") });
+    this.addCommand({ id: "open-map", name: "Open graph of topics", callback: () => void this.openMap() });
+    this.addCommand({ id: "open-local-graph", name: "Open local graph", checkCallback: (checking) => this.localGraphCommand(checking) });
+    this.addCommand({ id: "graph-animate", name: "Start graph time-lapse animation", checkCallback: (checking) => this.timelapseCommand(checking) });
     this.addCommand({ id: "search", name: "Search by meaning", callback: () => void this.openRelated().then((view) => view?.startSearch()) });
 
     this.registerEvent(workspace.on("layout-change", () => this.bottom.update()));
     this.registerEvent(workspace.on("file-open", () => this.bottom.update()));
     this.register(this.core.changed.on(() => this.bottom.update()));
-    workspace.onLayoutReady(() => void this.begin());
+    // The core plugin's graph: its own leaves and page previews, when it is switched on or off while Obsidian runs.
+    this.registerEvent(internalEvents(this.app).on("change", (plugin) => {
+      if (plugin === corePlugin(this.app)) this.coreSwitched();
+    }));
+    this.registerEvent(hiddenEvents(workspace).on("leaf-menu", (menu, leaf) => this.addLeafMenu(menu, leaf)));
+    workspace.onLayoutReady(() => {
+      if (!coreOn(this.app)) this.takeCoreLeaves();
+      void this.begin();
+    });
   }
 
   onunload(): void {
@@ -96,6 +116,7 @@ export default class KindredNotesPlugin extends Plugin {
     this.bottom.close();
     this.core.close();
     this.engine.close();
+    if (!coreOn(this.app)) setHoverSource(this.app, false);
   }
 
   // Obsidian calls this when sync replaced data.json.
@@ -153,19 +174,88 @@ export default class KindredNotesPlugin extends Plugin {
     void this.app.workspace.getLeaf(Keymap.isModEvent(event)).openFile(file, line === undefined ? {} : { eState: { line } });
   }
 
+  // Opens the graph in the mode used last on this device, or in the given mode. Returns the tab that shows it.
+  async openGraph(mode?: Mode): Promise<WorkspaceLeaf> {
+    const { workspace } = this.app;
+    const leaf = [...workspace.getLeavesOfType(VIEW_LINKS), ...workspace.getLeavesOfType(VIEW_MAP)][0] ?? workspace.getLeaf("tab");
+    await this.showGraph(mode ?? storedMode(this.app.loadLocalStorage(MODE_KEY)), leaf);
+    await workspace.revealLeaf(leaf);
+    return leaf;
+  }
+
+  // Shows one of the two graph pages in this tab, and keeps the choice on this device.
+  async showGraph(mode: Mode, leaf: WorkspaceLeaf): Promise<void> {
+    this.app.saveLocalStorage(MODE_KEY, mode);
+    const type = mode === "links" ? VIEW_LINKS : VIEW_MAP;
+    if (leaf.view.getViewType() === type) return;
+    // The options are read again here, because the page is made now.
+    if (mode === "links") await loadCoreOptions(this.app, true);
+    await leaf.setViewState({ type, active: true });
+  }
+
   async openRelated(): Promise<RelatedView | undefined> {
     const leaf = await this.app.workspace.ensureSideLeaf(VIEW_RELATED, "right", { active: true, reveal: true });
     await leaf.loadIfDeferred();
     return leaf.view instanceof RelatedView ? leaf.view : undefined;
   }
 
-  // note: the map goes to this one.
+  // note: the map goes to the graph tab, in the topics mode.
   async openMap(note?: string): Promise<void> {
-    const { workspace } = this.app;
-    const leaf = workspace.getLeavesOfType(VIEW_MAP)[0] ?? workspace.getLeaf("tab");
-    if (leaf.view.getViewType() !== VIEW_MAP) await leaf.setViewState({ type: VIEW_MAP, active: true });
-    await workspace.revealLeaf(leaf);
+    const leaf = await this.openGraph("topics");
     if (note && leaf.view instanceof MapView) leaf.view.goTo(note);
+  }
+
+  private localGraphCommand(checking: boolean): boolean {
+    const { workspace } = this.app;
+    const file = workspace.getActiveFile();
+    const base = workspace.getMostRecentLeaf();
+    if (!file || !base) return false;
+    if (!checking) this.openLocal(file, base);
+    return true;
+  }
+
+  private timelapseCommand(checking: boolean): boolean {
+    const view = this.app.workspace.getActiveViewOfType(ItemView);
+    if (view?.getViewType() !== VIEW_LINKS) return false;
+    if (!checking) startTimelapse(view);
+    return true;
+  }
+
+  // The local graph of a file, beside the tab that shows it. The graph follows that tab.
+  private openLocal(file: TFile, base: WorkspaceLeaf): void {
+    void this.app.workspace.createLeafBySplit(base, "vertical").setViewState({ type: VIEW_LOCAL, active: true, group: base, state: { file: file.path } });
+  }
+
+  private addLeafMenu(menu: Menu, leaf: WorkspaceLeaf): void {
+    const file = (leaf as unknown as { getFileForLinkedViews?: () => TFile | null }).getFileForLinkedViews?.();
+    if (coreOn(this.app) || !file || file.extension !== "md") return;
+    menu.addItem((item) =>
+      item
+        .setSection("view.linked")
+        .setTitle("Open local graph")
+        .setIcon("git-fork")
+        .onClick(() => this.openLocal(file, leaf)),
+    );
+  }
+
+  // The core plugin was switched on or off. Off: its page previews and its tabs are ours to show.
+  private coreSwitched(): void {
+    if (coreOn(this.app)) return;
+    setHoverSource(this.app, true);
+    this.takeCoreLeaves();
+  }
+
+  // Tabs of the core graph that were open when it was switched off: they become our pages, with the same state.
+  private takeCoreLeaves(): void {
+    const found: WorkspaceLeaf[] = [];
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      const { type } = leaf.getViewState();
+      if (type === "graph" || type === "localgraph") found.push(leaf);
+    });
+    for (const leaf of found) {
+      const { type, state } = leaf.getViewState();
+      void leaf.setViewState({ type: type === "graph" ? VIEW_LINKS : VIEW_LOCAL, state });
+    }
   }
 
   // What the views say about work that takes long. Empty when there is nothing to say.
@@ -249,4 +339,13 @@ function pause(): Promise<void> {
     };
     port2.postMessage(0);
   });
+}
+
+// Events that the typings leave out: the change of an internal plugin, and the menu of a tab.
+function internalEvents(app: App): { on(name: "change", callback: (plugin: unknown) => void): EventRef } {
+  return (app as unknown as { internalPlugins: Events }).internalPlugins as unknown as { on(name: "change", callback: (plugin: unknown) => void): EventRef };
+}
+
+function hiddenEvents(workspace: Workspace): { on(name: "leaf-menu", callback: (menu: Menu, leaf: WorkspaceLeaf) => void): EventRef } {
+  return workspace as unknown as { on(name: "leaf-menu", callback: (menu: Menu, leaf: WorkspaceLeaf) => void): EventRef };
 }
