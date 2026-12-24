@@ -74,3 +74,12 @@ describe("the graph filter", () => {
     expect(pick("-tag:")).toHaveLength(6);
   });
 });
+
+describe("the graph filter, half typed", () => {
+  test("a term with nothing to look for is dropped", () => {
+    expect(pick("tag:#")).toHaveLength(6);
+    expect(pick('""')).toHaveLength(6);
+    expect(pick('"..."')).toHaveLength(6);
+    expect(pick('-tag:"  "')).toHaveLength(6);
+  });
+});
