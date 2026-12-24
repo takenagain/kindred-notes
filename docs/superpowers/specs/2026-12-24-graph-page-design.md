@@ -36,8 +36,8 @@ in 7 ms per frame in the iPad's engine on a Mac).
 - If a future Obsidian has no `views.graph`, the page shows: "This version of Obsidian does not offer its graph to
   other plugins. You can switch on the core plugin Graph view." The Topics mode is not affected. Everything that touches
   these internals is in one file, `src/view/core-graph.ts`, and never throws.
-- Hover: with the core plugin off, the plugin registers the hover source `graph`. Pages are previewed without holding
-  a key; Settings → Page preview has a switch for it.
+- Hover: with the core plugin off, the plugin registers the hover source `graph`, the same as the core plugin does: a
+  preview needs Cmd or Ctrl. Settings → Page preview has a switch for it. (In 0.2.0 no key was needed.)
 
 ## Topics mode
 
@@ -60,7 +60,7 @@ What is on the page:
 - Two Topics pages show the same options: a change in one is made in the others too.
 - Pointing at a note: its lines and their other ends stay, everything else steps back. Links that go out, links that
   come in and similar notes have different looks (colour and dash), explained by a small legend in the options. The
-  neighbours show their titles, at most 12. After the usual delay Obsidian shows the preview of the page.
+  neighbours show their titles, at most 12. With Cmd or Ctrl held, Obsidian shows the preview of the page.
 - Click: opens the note in the same tab, as Obsidian's own graph does (Cmd or middle button: in a new tab). The back arrow
   returns to the page as it was left: its place and zoom, the surroundings and the question of the search. Right click:
   Obsidian's file menu plus "Show surroundings".

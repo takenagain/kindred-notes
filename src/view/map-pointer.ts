@@ -57,7 +57,7 @@ export function pointerGestures(page: PointerPage): Gestures {
       const path = node >= 0 ? pathOf(node) : "";
       if (path === page.hoverPath()) return;
       page.setHover(path);
-      if (node >= 0) touch.hover(event, path, page.canvas);
+      if (node >= 0) touch.hover(event, path);
       else touch.hidePreview();
     },
     leave: () => {

@@ -50,8 +50,9 @@ the first time.
   that has the link to the note it points to. Similar notes are thin lines without arrows. The first view leaves room
   for the controls, so no name lies under them. The search field at the top right lights the notes that answer a
   question, with their count.
-  - Point at a note: its lines stay, the rest steps back, and the titles of up to 12 neighbours show. Obsidian's page
-    preview follows after a moment, without a key.
+  - Point at a note: its lines stay, the rest steps back, and the titles of up to 12 neighbours show.
+  - Hold Cmd or Ctrl and point at a note, here or in Links: Obsidian's page preview opens, as in its own graph. To
+    have it without the key, switch off "Kindred Notes graph" and "Graph view" in Settings → Page preview.
   - Click opens the note in the same tab, as Obsidian's graph does. Cmd or the middle button opens it in a new tab.
     The back arrow returns to the page as it was left: its place and zoom, the surroundings and the question of the
     search. Right-click gives Obsidian's file menu with "Show surroundings" added.

@@ -10,7 +10,7 @@ import { isInside, mergeSettings, type GraphOptions, type Settings } from "./set
 import { BottomLists } from "./view/bottom";
 import { coreOn, corePlugin, loadCoreOptions, onCoreSwitch, onLeafMenu, setHoverSource, startTimelapse } from "./view/core-graph";
 import { MapView, VIEW_MAP } from "./view/map-view";
-import { PREVIEW_SOURCE } from "./view/map-preview";
+import { registerPreviews } from "./view/map-preview";
 import { HOVER_SOURCE } from "./view/note-list";
 import { RelatedView, VIEW_RELATED } from "./view/panel";
 import { registerLinkViews, VIEW_LINKS, VIEW_LOCAL } from "./view/links-view";
@@ -84,8 +84,7 @@ export default class KindredNotesPlugin extends Plugin {
     this.registerView(VIEW_MAP, (leaf) => new MapView(leaf, this));
     registerLinkViews(this);
     this.registerHoverLinkSource(HOVER_SOURCE, { display: this.manifest.name, defaultMod: true });
-    // Page previews of the Topics page need no key: the mouse is enough, as in Obsidian's graph.
-    this.registerHoverLinkSource(PREVIEW_SOURCE, { display: `${this.manifest.name} graph`, defaultMod: false });
+    registerPreviews(this, this.manifest.name);
     if (!coreOn(this.app)) setHoverSource(this.app, true);
     this.addSettingTab(new KindredSettingTab(this.app, this));
     this.addRibbonIcon("git-fork", "Open graph", () => void this.openGraph());

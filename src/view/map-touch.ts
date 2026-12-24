@@ -1,6 +1,6 @@
 // What a tap, a long press, a right click and a hover do to a note on the Topics page: the card with "Open" and
 // "Surroundings", the file menu, and the page preview. The map decides which note; this file says what happens to it.
-import { Menu, type App, type HoverParent, type TFile, type Workspace, type WorkspaceLeaf } from "obsidian";
+import { Menu, type App, type TFile, type Workspace, type WorkspaceLeaf } from "obsidian";
 import type { Graph } from "./graph-model";
 import { MapCard } from "./map-card";
 import { Preview } from "./map-preview";
@@ -18,14 +18,13 @@ export class MapTouch {
 
   constructor(
     el: HTMLElement,
-    parent: HoverParent,
     workspace: Workspace,
     private readonly app: App,
     private readonly leaf: WorkspaceLeaf,
     private readonly actions: TouchActions,
   ) {
     this.card = new MapCard(el, actions);
-    this.preview = new Preview(parent, workspace);
+    this.preview = new Preview(workspace);
   }
 
   // The path of the note whose card is shown, "" for none.
@@ -47,9 +46,9 @@ export class MapTouch {
     this.card.hide();
   }
 
-  // The page preview of a hovered note, at the mouse. Nothing for "".
-  hover(event: MouseEvent, path: string, target: HTMLElement): void {
-    this.preview.show(event, path, target);
+  // The page preview of a hovered note, at the mouse.
+  hover(event: MouseEvent, path: string): void {
+    this.preview.show(event, path);
   }
 
   hidePreview(): void {

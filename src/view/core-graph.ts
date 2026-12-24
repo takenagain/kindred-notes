@@ -110,9 +110,10 @@ export function startTimelapse(view: unknown): void {
 }
 
 // Page previews of the graph need a source when the core plugin is off. With it on, the core plugin registers its own.
+// The same as that one: a preview needs Cmd or Ctrl, until the switch in Settings → Page preview says otherwise.
 export function setHoverSource(app: App, on: boolean): void {
   const workspace = host(app).workspace;
-  if (on) workspace?.registerHoverLinkSource?.(HOVER_SOURCE, { display: "Graph view", defaultMod: false });
+  if (on) workspace?.registerHoverLinkSource?.(HOVER_SOURCE, { display: "Graph view", defaultMod: true });
   else workspace?.unregisterHoverLinkSource?.(HOVER_SOURCE);
 }
 

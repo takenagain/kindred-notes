@@ -1,6 +1,6 @@
 // The Topics page: the map of all notes, with links, similar notes, a filter, options, hover, previews and surroundings.
 // This file holds the state of the page and what it draws; the taps and the panels are in map-touch and map-panels.
-import { ItemView, Keymap, Notice, type HoverParent, type HoverPopover, type UserEvent, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Keymap, Notice, type UserEvent, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import type KindredNotesPlugin from "../main";
 import { GRAPH_DEFAULTS, type GraphOptions } from "../settings-data";
 import { Camera, type Area, type Covered } from "./camera";
@@ -27,9 +27,8 @@ export const VIEW_MAP = "kindred-map";
 const CANVAS_LABEL = "Map of notes. Click a dot to open its note. Arrow keys move the map; plus and minus zoom it.";
 const NAMED = 12; // results that get their title
 
-export class MapView extends ItemView implements HoverParent {
+export class MapView extends ItemView {
   navigation = false;
-  hoverPopover: HoverPopover | null = null;
   private readonly camera = new Camera();
   private readonly data: TopicsData;
   private canvas!: HTMLCanvasElement;
@@ -103,6 +102,7 @@ export class MapView extends ItemView implements HoverParent {
     this.register(core.changed.on(() => this.reload()));
     this.register(core.progress.on(() => this.tell()));
     this.register(() => this.motion.cancel());
+    this.register(() => this.touch.hidePreview());
     this.restyle();
     this.reload();
     await core.load().catch(() => undefined);
@@ -188,7 +188,7 @@ export class MapView extends ItemView implements HoverParent {
       endSurroundings: () => this.surroundings.end(),
     });
     this.panels.restoreOptions();
-    this.touch = new MapTouch(el, this, this.app.workspace, this.app, this.leaf, {
+    this.touch = new MapTouch(el, this.app.workspace, this.app, this.leaf, {
       open: (path, event) => this.openNote(path, event),
       surroundings: (path) => this.surroundings.start(path),
     });
