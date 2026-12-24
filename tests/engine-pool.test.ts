@@ -5,6 +5,7 @@ interface Message {
   type: string;
   texts?: string[];
   graphics?: boolean;
+  asQuestions?: boolean;
 }
 
 // The vector of the text "5" is 5, 5, 5, ...
@@ -160,6 +161,16 @@ describe("with a graphics chip", () => {
     await answers;
     expect(await late).toEqual(vectorsOf(["7"]));
     expect(FakeWorker.all).toHaveLength(1);
+  });
+
+  test("notes and words to search with never share a message, because they are read differently", async () => {
+    const e = engine(4, true);
+    const answers = Promise.all([all(e), e.embed(["5"], true), e.embed(["6"], true), e.embed(["7"])]);
+    await vi.advanceTimersByTimeAsync(300);
+    const [, five, six, seven] = await answers;
+    expect([five, six, seven]).toEqual([["5"], ["6"], ["7"]].map(vectorsOf));
+    const words = embeds().filter((m) => m.asQuestions);
+    expect(words.map((m) => m.texts)).toEqual([["5", "6"]]);
   });
 
   test("a few texts are not worth starting it", async () => {

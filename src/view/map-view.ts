@@ -10,6 +10,7 @@ import { colourStyle, folderOf, plural } from "./words";
 export const VIEW_MAP = "kindred-map";
 
 const WHOLE: Area = { left: 0, top: 0, right: 10_000, bottom: 10_000 };
+const AROUND = 650; // what is shown around a note, in units of the map: near enough for titles
 const TYPING_MS = 300;
 const GLIDE_MS = 350;
 const NEAR = 8; // similar notes to connect with the chosen one
@@ -18,16 +19,16 @@ const NAMED = 12; // results that get their title
 const MOUSE_REACH = 14;
 const FINGER_REACH = 28;
 const STILL = 6; // pixels: less movement than this is a click
+const SMALL = 600; // pixels: below this width the list of groups lies over the map
 
 export class MapView extends ItemView {
   navigation = false;
   private readonly camera = new Camera();
   private picture!: MapPicture;
   private tip!: Tip;
-  private scene: Scene = { dots: [], groups: [], open: undefined, chosen: undefined, near: [], lit: undefined, named: [] };
+  private scene: Scene = { dots: [], groups: [], open: undefined, chosen: undefined, near: [], lit: undefined, group: -1, named: [] };
   private places = new Map<string, Dot>();
   private drawn: unknown; // the map that the scene was made of
-  private group = -1; // the group that was picked from the list
   private question = "";
   private request = 0;
   private wanted: string | undefined; // note to go to once the map is there
@@ -38,6 +39,7 @@ export class MapView extends ItemView {
   private started = false;
 
   private message!: HTMLElement;
+  private listButton!: HTMLElement;
   private groupList!: HTMLElement;
   private search!: SearchComponent;
   private count!: HTMLElement;
@@ -79,6 +81,7 @@ export class MapView extends ItemView {
     this.register(core.progress.on(() => this.tell()));
     this.register(() => this.containerEl.win.cancelAnimationFrame(this.frame));
     this.resize();
+    this.restyle();
     this.reload();
     await core.load().catch(() => undefined);
     this.tell();
@@ -96,21 +99,17 @@ export class MapView extends ItemView {
     if (!dot) return;
     this.wanted = undefined;
     this.choose(dot);
-    this.glideTo({ left: dot.x - 900, right: dot.x + 900, top: dot.y - 900, bottom: dot.y + 900 });
+    this.glideTo({ left: dot.x - AROUND, right: dot.x + AROUND, top: dot.y - AROUND, bottom: dot.y + AROUND });
   }
 
   private addControls(el: HTMLElement): void {
     const left = el.createDiv({ cls: "kindred-map-left" });
-    const button = left.createEl("button", { cls: "kindred-map-button", attr: { "aria-expanded": "false" } });
-    setIcon(button.createSpan(), "list");
-    button.createSpan({ text: "Groups" });
+    this.listButton = left.createEl("button", { cls: "kindred-map-button" });
+    setIcon(this.listButton.createSpan(), "list");
+    this.listButton.createSpan({ text: "Groups" });
     this.groupList = left.createDiv({ cls: "kindred-map-groups" });
-    this.groupList.hide();
-    button.addEventListener("click", () => {
-      const open = !this.groupList.isShown();
-      this.groupList.toggle(open);
-      button.setAttribute("aria-expanded", String(open));
-    });
+    this.openList(false);
+    this.listButton.addEventListener("click", () => this.openList(!this.groupList.isShown()));
 
     const right = el.createDiv({ cls: "kindred-map-right" });
     const field = right.createDiv({ cls: "kindred-search" });
@@ -148,7 +147,7 @@ export class MapView extends ItemView {
       this.scene.groups = map?.groups ?? [];
       this.places = new Map(this.scene.dots.map((d) => [d.path, d]));
       this.scene.chosen = this.scene.chosen && this.places.get(this.scene.chosen.path);
-      this.group = -1;
+      this.scene.group = -1;
       this.light();
       this.listGroups();
       this.markOpenNote();
@@ -166,24 +165,34 @@ export class MapView extends ItemView {
       row.createDiv({ cls: "kindred-dot", attr: { style: colourStyle(g.colour) } });
       row.createSpan({ cls: "kindred-map-group-name", text: g.name });
       row.createSpan({ cls: "kindred-map-group-size", text: String(this.scene.dots.reduce((n, d) => n + (d.group === i ? 1 : 0), 0)) });
-      row.addEventListener("click", () => this.pick(this.group === i ? -1 : i, true));
+      row.addEventListener("click", () => this.pick(this.scene.group === i ? -1 : i, true));
     });
   }
 
   // Shows one group and lets the others step back. -1: all groups.
   private pick(group: number, move = false): void {
-    this.group = group;
+    this.scene.group = group;
     for (const row of Array.from(this.groupList.children)) row.toggleClass("is-active", row.getAttribute("data-group") === String(group));
     this.light();
     if (!move) return;
+    // On a small screen the list would hide the group.
+    const small = this.contentEl.clientWidth < SMALL;
+    if (small) this.openList(false);
+    const covered = small ? 0 : this.groupList.getBoundingClientRect().right - this.contentEl.getBoundingClientRect().left;
     const dots = this.scene.dots.filter((d) => d.group === group);
-    this.glideTo(dots.length > 0 ? areaOf(dots) : WHOLE);
+    this.glideTo(dots.length > 0 ? areaOf(dots) : WHOLE, covered);
+  }
+
+  private openList(open: boolean): void {
+    this.groupList.toggle(open);
+    this.listButton.setAttribute("aria-expanded", String(open));
   }
 
   private light(found?: Dot[]): void {
-    if (found) this.scene.lit = new Set(found);
-    else this.scene.lit = this.group < 0 ? undefined : new Set(this.scene.dots.filter((d) => d.group === this.group));
-    this.scene.named = found?.slice(0, NAMED) ?? [];
+    const { scene } = this;
+    if (found) scene.lit = new Set(found);
+    else scene.lit = scene.group < 0 ? undefined : new Set(scene.dots.filter((d) => d.group === scene.group));
+    scene.named = found?.slice(0, NAMED) ?? [];
     this.redraw();
   }
 
@@ -207,7 +216,7 @@ export class MapView extends ItemView {
   }
 
   private pickNone(): void {
-    this.group = -1;
+    this.scene.group = -1;
     for (const row of Array.from(this.groupList.children)) row.removeClass("is-active");
   }
 
@@ -268,8 +277,9 @@ export class MapView extends ItemView {
     this.camera.fit(WHOLE);
   }
 
-  private restyle(): void {
-    this.picture.readStyle();
+  // When the plugin starts, Obsidian adds its styles only after the views that were open are back.
+  private restyle(tries = 50): void {
+    if (!this.picture.readStyle() && tries > 0) this.containerEl.win.setTimeout(() => this.restyle(tries - 1), 100);
     this.redraw();
   }
 
@@ -282,9 +292,10 @@ export class MapView extends ItemView {
     });
   }
 
-  private glideTo(area: Area): void {
+  // covered: pixels on the left that lie under the list of groups.
+  private glideTo(area: Area, covered = 0): void {
     const from = this.camera.view;
-    this.camera.show(area);
+    this.camera.show(area, covered);
     if (!this.containerEl.win.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       this.glide = { from, to: this.camera.view, start: 0 };
       this.camera.view = from;

@@ -47,7 +47,7 @@ describe.each(["plain", "relaxed"] as const)("encoder with the %s kernel", (kind
   test("a question goes in with the model's own prompt", () => {
     const header = readModelHeader(file);
     const r = references.find((x) => x.text.startsWith(header.queryPrompt) && x.text.includes("proxy"))!;
-    expect(dot(encoder.embedQuery("proxy 502 error"), floats(r.vector))).toBeGreaterThan(0.995);
+    expect(dot(encoder.embed(encoder.asQuestion("proxy 502 error")), floats(r.vector))).toBeGreaterThan(0.995);
   });
 });
 

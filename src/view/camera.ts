@@ -60,9 +60,10 @@ export class Camera {
     this.show(area);
   }
 
-  show(area: Area): void {
-    this.scale = Math.min(this.scaleFor(area), this.whole * NEAREST);
-    this.centre = { x: (area.left + area.right) / 2, y: (area.top + area.bottom) / 2 };
+  // covered: how many pixels on the left lie under something else.
+  show(area: Area, covered = 0): void {
+    this.scale = Math.min(this.scaleFor(area, covered), this.whole * NEAREST);
+    this.centre = { x: (area.left + area.right) / 2 - covered / 2 / this.scale, y: (area.top + area.bottom) / 2 };
   }
 
   toScreen(x: number, y: number): { x: number; y: number } {
@@ -89,9 +90,9 @@ export class Camera {
     this.centre = { x: Math.max(left, Math.min(right, x)), y: Math.max(top, Math.min(bottom, y)) };
   }
 
-  private scaleFor(area: Area): number {
+  private scaleFor(area: Area, covered = 0): number {
     const [w, h] = [Math.max(1e-9, area.right - area.left), Math.max(1e-9, area.bottom - area.top)];
-    return Math.min(this.width / w, this.height / h) * MARGIN;
+    return Math.min(Math.max(1, this.width - covered) / w, this.height / h) * MARGIN;
   }
 }
 

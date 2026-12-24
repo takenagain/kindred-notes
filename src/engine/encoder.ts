@@ -66,8 +66,8 @@ export class Encoder {
     return new Float32Array(this.kernel.memory.buffer, this.out, this.header.outputs);
   }
 
-  // Questions and search words: the model was trained with a short instruction in front of them.
-  embedQuery(text: string): Float32Array {
-    return this.embed(this.header.queryPrompt + text);
+  // For questions and search words: the model was trained with a short instruction in front of them.
+  asQuestion(text: string): string {
+    return this.header.queryPrompt + text;
   }
 }

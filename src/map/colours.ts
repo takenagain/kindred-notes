@@ -18,7 +18,7 @@ export function chooseColours(touching: number[][], before: (number | undefined)
   const colours: number[] = [];
   const used = new Array<number>(COLOURS).fill(0);
   const cost = (group: number, colour: number): number => {
-    let sum = used[colour]! * 0.05 + colour * 0.001;
+    let sum = used[colour]! * 5 + colour * 0.001;
     for (let other = 0; other < count; other++) {
       const c = colours[other];
       if (c === undefined || !touching[group]![other]) continue;
@@ -31,7 +31,9 @@ export function chooseColours(touching: number[][], before: (number | undefined)
     used[colour]!++;
   };
   for (let g = 0; g < count; g++) if (before[g] !== undefined) take(g, before[g]!);
-  for (let g = 0; g < count; g++) {
+  // The group with the most neighbours first: later it would have the least choice.
+  const neighbours = touching.map((row) => row.reduce((a, b) => a + b, 0));
+  for (const g of [...touching.keys()].sort((a, b) => neighbours[b]! - neighbours[a]!)) {
     if (colours[g] !== undefined) continue;
     let cheapest = 0;
     for (let c = 1; c < used.length; c++) if (cost(g, c) < cost(g, cheapest)) cheapest = c;

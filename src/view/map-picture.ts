@@ -20,6 +20,7 @@ export interface Scene {
   chosen: Dot | undefined; // under the mouse, or tapped
   near: Dot[]; // the notes most similar to the chosen one
   lit: Set<Dot> | undefined; // results of a search, or the notes of one group: the others step back
+  group: number; // the group that was picked, -1 for none
   named: Dot[]; // these get their titles at any size
 }
 
@@ -50,8 +51,8 @@ export class MapPicture {
     this.readStyle();
   }
 
-  // The theme's colours. Call it again when the theme changes.
-  readStyle(): void {
+  // The theme's colours. Call it again when the theme changes. False if the plugin's own styles are not there yet.
+  readStyle(): boolean {
     const css = this.canvas.win.getComputedStyle(this.canvas);
     const value = (name: string): string => css.getPropertyValue(name).trim();
     this.style = {
@@ -65,6 +66,7 @@ export class MapPicture {
       font: css.fontFamily || "sans-serif",
     };
     this.widths.clear();
+    return this.style.colours[0] !== "";
   }
 
   static radius(camera: Camera): number {
@@ -86,7 +88,9 @@ export class MapPicture {
     });
     this.drawDots(inside.filter((d) => scene.lit && !scene.lit.has(d.dot)), scene, radius, 0.16);
     this.drawLines(camera, scene);
-    this.drawDots(inside.filter((d) => !scene.lit || scene.lit.has(d.dot)), scene, scene.lit ? radius * 1.25 : radius, 0.9);
+    // Results of a search are few and far apart, so they are never tiny.
+    const large = scene.named.length > 0 ? Math.max(4.5, radius) : scene.lit ? radius * 1.25 : radius;
+    this.drawDots(inside.filter((d) => !scene.lit || scene.lit.has(d.dot)), scene, large, 0.9);
     if (scene.open) this.ring(camera, scene.open, radius + 4, style.accent, 2.5);
     if (scene.chosen) this.ring(camera, scene.chosen, radius + 2.5, style.text, 2);
     this.drawNames(camera, scene, inside, radius);
@@ -157,18 +161,14 @@ export class MapPicture {
       const { x, y } = camera.toScreen(dot.x, dot.y);
       title(dot, x, y, true);
     }
-    if (!scene.lit || scene.named.length === 0) {
-      for (const g of scene.groups) {
-        const large = g.parent < 0;
-        if (large ? zoom > LARGE_GROUPS_TO : zoom < SMALLER_GROUPS_FROM) continue;
+    if (scene.named.length === 0) {
+      const shown = scene.groups.filter((g, i) => scene.group < 0 || scene.group === i || scene.group === g.parent);
+      const write = (g: StoredGroup, size: number, colour: string, must: boolean): void => {
         const { x, y } = camera.toScreen(g.x, g.y);
-        if (large) add(g.name, x, y, 15, 600, style.text, true);
-      }
-      for (const g of scene.groups) {
-        if (g.parent < 0 || zoom < SMALLER_GROUPS_FROM) continue;
-        const { x, y } = camera.toScreen(g.x, g.y);
-        add(g.name, x, y, 13, 600, style.muted);
-      }
+        add(g.name, x, y, size, 600, colour, must);
+      };
+      if (zoom <= LARGE_GROUPS_TO) shown.filter((g) => g.parent < 0).forEach((g) => write(g, 15, style.text, true));
+      if (zoom >= SMALLER_GROUPS_FROM) shown.filter((g) => g.parent >= 0).forEach((g) => write(g, 13, style.muted, false));
     }
     if (zoom >= TITLES_FROM) {
       const wanted = inside.filter(({ dot, x, y }) => (!scene.lit || scene.lit.has(dot)) && x > 0 && y > 0 && x < camera.width && y < camera.height);

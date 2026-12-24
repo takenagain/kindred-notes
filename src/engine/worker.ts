@@ -36,10 +36,11 @@ async function answer(request: Request): Promise<unknown> {
   }
   if (request.type === "map") return buildMap(request.input);
   if (!encoder) throw new Error("The model is not loaded.");
-  if (request.type === "question") return encoder.embedQuery(request.text).slice();
-  if (request.graphics) return graphics!.embed(request.texts);
-  const out = new Int8Array(request.texts.length * encoder.outputs);
-  request.texts.forEach((text, i) => out.set(toBytes(encoder!.embed(text)), i * encoder!.outputs));
+  if (request.type === "question") return encoder.embed(encoder.asQuestion(request.text)).slice();
+  const texts = request.asQuestions ? request.texts.map((text) => encoder!.asQuestion(text)) : request.texts;
+  if (request.graphics) return graphics!.embed(texts);
+  const out = new Int8Array(texts.length * encoder.outputs);
+  texts.forEach((text, i) => out.set(toBytes(encoder!.embed(text)), i * encoder!.outputs));
   return out;
 }
 

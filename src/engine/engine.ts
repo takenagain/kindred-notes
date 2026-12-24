@@ -11,7 +11,7 @@ export interface WorkerLike {
 // graphics: on the graphics chip. For "load", the answer says whether that is possible.
 export type Request =
   | { type: "load"; file: ArrayBuffer; graphics: boolean }
-  | { type: "embed"; texts: string[]; graphics: boolean }
+  | { type: "embed"; texts: string[]; asQuestions: boolean; graphics: boolean }
   | { type: "question"; text: string }
   | { type: "map"; input: MapInput };
 
@@ -53,9 +53,9 @@ export class Engine {
     this.graphics = options.graphics;
   }
 
-  // One vector of 256 numbers from -127 to 127 per text, one after the other.
-  embed(texts: string[]): Promise<Int8Array> {
-    return this.add({ type: "embed", texts, graphics: false }, false);
+  // One vector of 256 numbers from -127 to 127 per text, one after the other. asQuestions: words to search with, not notes.
+  embed(texts: string[], asQuestions = false): Promise<Int8Array> {
+    return this.add({ type: "embed", texts, asQuestions, graphics: false }, false);
   }
 
   question(text: string): Promise<Float32Array> {
@@ -119,7 +119,7 @@ export class Engine {
   private takePiece(): Job[] {
     const jobs = [this.queue.shift()!];
     let texts = textsOf(jobs[0]!).length;
-    while (this.queue[0]?.request.type === "embed" && texts + textsOf(this.queue[0]).length <= PIECE) {
+    while (this.queue[0]?.request.type === "embed" && areQuestions(this.queue[0]) === areQuestions(jobs[0]!) && texts + textsOf(this.queue[0]).length <= PIECE) {
       jobs.push(this.queue.shift()!);
       texts += textsOf(jobs[jobs.length - 1]!).length;
     }
@@ -154,7 +154,7 @@ export class Engine {
     try {
       member.ready ||= (await this.load(member, true)) === true;
       if (!member.ready) throw new Error("There is no usable graphics chip.");
-      const vectors = (await this.send(member, { type: "embed", texts: jobs.flatMap(textsOf), graphics: true })) as Int8Array;
+      const vectors = (await this.send(member, { type: "embed", texts: jobs.flatMap(textsOf), asQuestions: areQuestions(jobs[0]!), graphics: true })) as Int8Array;
       const texts = jobs.reduce((n, job) => n + textsOf(job).length, 0);
       let start = 0;
       for (const job of jobs) {
@@ -202,3 +202,4 @@ export class Engine {
 }
 
 const textsOf = ({ request }: Job): string[] => (request.type === "embed" ? request.texts : []);
+const areQuestions = ({ request }: Job): boolean => request.type === "embed" && request.asQuestions;

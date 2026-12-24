@@ -79,14 +79,14 @@ export function placeLabels(points: Point[], widths: number[], box: Box, centre:
   }
   const around = (x: number, y: number, w: number, h: number): Area => ({ left: x - w / 2, right: x + w / 2, top: y - h / 2, bottom: y + h / 2 });
   const hit = (a: Area, b: Area): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-  const taken: Area[] = [around(centre.x, centre.y, 24, 24), ...points.map((p) => around(p.x, p.y, 10, 10))];
+  const taken: Area[] = [around(centre.x, centre.y, 24, 24), ...points.map((p) => around(p.x, p.y, 18, 12))];
   return points.map((p, i) => {
     const w = widths[i]!;
     const options: Label[] = [
       { side: "below", x: p.x, y: p.y + 14 },
       { side: "above", x: p.x, y: p.y - 14 },
-      { side: "right", x: p.x + 9 + w / 2, y: p.y },
-      { side: "left", x: p.x - 9 - w / 2, y: p.y },
+      { side: "right", x: p.x + 10 + w / 2, y: p.y },
+      { side: "left", x: p.x - 10 - w / 2, y: p.y },
     ];
     for (const option of options) {
       if (option.side === "below" || option.side === "above") option.x = clamp(p.x, w / 2 + 2, Math.max(w / 2 + 2, box.width - w / 2 - 2));

@@ -43,6 +43,11 @@ describe("the small graph", () => {
     }
   });
 
+  test("a title keeps its distance from the dots of other notes", () => {
+    const [label] = placeLabels([{ x: 100, y: 100 }, { x: 151, y: 114 }], [90, 0], { width: 320, height: 240 }, { x: 300, y: 20 });
+    expect(label!.side).not.toBe("below"); // it would end 1 pixel beside the other dot
+  });
+
   test("long titles are cut at a word", () => {
     expect(shorten("Short", 20)).toBe("Short");
     expect(shorten("A very long title about sourdough bread", 20)).toBe("A very long title…");
@@ -105,6 +110,16 @@ describe("moving the camera", () => {
     expect(camera.toScreen(150, 150)).toEqual({ x: 250, y: 250 });
   });
 
+  test("shows an area beside something that covers the left side", () => {
+    const camera = new Camera();
+    camera.resize(800, 500);
+    camera.fit(square);
+    camera.show({ left: 100, top: 100, right: 200, bottom: 200 }, 300);
+    expect(camera.toScreen(150, 150).x).toBeCloseTo(550, 6);
+    expect(camera.toScreen(100, 150).x).toBeGreaterThan(300);
+    expect(camera.toScreen(200, 150).x).toBeLessThan(800);
+  });
+
   test("says which part of the map is on the screen", () => {
     const camera = new Camera();
     camera.resize(500, 500);
@@ -130,6 +145,12 @@ describe("names on the map", () => {
     const shown = chooseNames([name("a", 100, 100, true), name("b", 110, 104, true)], box);
     expect(shown.map((n) => n.text)).toEqual(["a", "b"]);
     expect(Math.abs(shown[0]!.y - shown[1]!.y)).toBeGreaterThanOrEqual(14);
+  });
+
+  test("no name is cut off at the edge, whether it must be shown or not", () => {
+    const [shown] = chooseNames([name("edge", 5, 100)], box);
+    expect(shown!.x).toBeGreaterThanOrEqual(30);
+    expect(chooseNames([name("outside", -5, 100)], box)).toEqual([]);
   });
 
   test("names stay inside the picture, and those far outside are not drawn", () => {

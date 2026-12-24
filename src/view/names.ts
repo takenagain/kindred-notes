@@ -7,7 +7,7 @@ export interface Name {
   y: number;
   width: number;
   height: number;
-  must: boolean; // move it a little rather than leave it out
+  must: boolean; // move it up or down rather than leave it out
 }
 
 const GAP = 3;
@@ -17,9 +17,10 @@ const MOVES = [0, 1, -1, 2, -2, 3, -3]; // in heights
 export function chooseNames<T extends Name>(names: T[], box: Box): T[] {
   const shown: T[] = [];
   for (const name of names) {
-    if (name.x < -name.width / 2 || name.x > box.width + name.width / 2 || name.y < 0 || name.y > box.height) continue;
+    const outside = name.must ? name.width / 2 : 0;
+    if (name.x < -outside || name.x > box.width + outside || name.y < 0 || name.y > box.height) continue;
     const half = name.width / 2 + GAP;
-    const x = name.must ? Math.max(half, Math.min(box.width - half, name.x)) : name.x;
+    const x = Math.max(half, Math.min(box.width - half, name.x));
     for (const move of name.must ? MOVES : [0]) {
       const y = name.y + move * (name.height + GAP);
       if (shown.some((s) => Math.abs(s.x - x) < (s.width + name.width) / 2 + GAP && Math.abs(s.y - y) < (s.height + name.height) / 2 + GAP / 2)) continue;

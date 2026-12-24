@@ -14,6 +14,7 @@ let store: IndexStore;
 let indexer: Indexer;
 let maker: MapMaker;
 let builds = 0;
+let words: string[];
 
 beforeEach(async () => {
   vault = new FakeVault();
@@ -21,6 +22,7 @@ beforeEach(async () => {
   model = new FakeModel();
   index = new NoteIndex();
   builds = 0;
+  words = [];
   for (let i = 0; i < 30; i++) {
     vault.notes.set(`food/Bread ${"abcdefghijklmnopqrstuvwxyzABCD"[i]}.md`, `flour water oven dough yeast loaf ${i}`);
     vault.notes.set(`sport/Run ${"abcdefghijklmnopqrstuvwxyzABCD"[i]}.md`, `marathon training shoes distance pace ${i}`);
@@ -31,7 +33,7 @@ beforeEach(async () => {
   await indexer.scan();
   maker = new MapMaker({
     index, store, vault,
-    engine: { map: async (input) => (builds++, buildMap(input)) },
+    engine: { map: async (input) => (builds++, buildMap(input)), embed: (texts, asQuestions) => (asQuestions && words.push(...texts), model.embed(texts)) },
     includes: (path) => !path.startsWith("templates/"),
     pause: () => Promise.resolve(),
   });
@@ -51,6 +53,23 @@ describe("the map", () => {
     const reader = new IndexStore(disk, "x", new NoteIndex());
     await reader.refresh();
     expect(reader.map).toEqual(map);
+  });
+
+  test("names a group with the words whose meaning is closest to its notes", async () => {
+    // "Zebra" is in the title of every note about bread, but the model says that it has nothing to do with them.
+    for (const [path, text] of [...vault.notes]) {
+      if (!path.startsWith("food/")) continue;
+      vault.notes.delete(path);
+      vault.notes.set(path.replace("Bread", "Zebra, bread"), text);
+    }
+    await indexer.scan();
+    const embed = model.embed.bind(model);
+    model.embed = async (texts) => embed(texts.map((t) => (t === "Zebra" ? "elephant" : t)));
+    await maker.build();
+    const names = store.map!.groups.filter((g) => g.parent === -1).map((g) => g.name.toLowerCase());
+    expect(words).toContain("Zebra");
+    expect(names.join()).toContain("bread");
+    expect(names.join()).not.toContain("zebra");
   });
 
   test("is made once, and again only when enough notes changed", async () => {
