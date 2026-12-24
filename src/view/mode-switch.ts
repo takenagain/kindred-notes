@@ -22,7 +22,8 @@ let focusNext: Mode | undefined;
 
 // The switch with the mode of the page at its place. `choose` changes the page.
 export function createModeSwitch(parent: HTMLElement, current: Mode, choose: (mode: Mode) => void): HTMLElement {
-  const group = parent.createDiv({ cls: "kindred-mode-switch", attr: { role: "radiogroup", "aria-label": "Graph mode" } });
+  // No aria-label on the group: Obsidian would show it as a tooltip over the groups button.
+  const group = parent.createDiv({ cls: "kindred-mode-switch", attr: { role: "radiogroup" } });
   let focus: HTMLElement | undefined;
   for (const mode of MODES) {
     const active = mode === current;
