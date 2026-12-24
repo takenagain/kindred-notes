@@ -2,6 +2,7 @@
 import { buildMap } from "../map/build";
 import type { Request } from "./engine";
 import { Encoder } from "./encoder";
+import { GpuEncoder } from "./gpu";
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<{ id: number } & Request>) => void) | null;
@@ -9,20 +10,36 @@ const scope = self as unknown as {
 };
 
 let encoder: Encoder | undefined;
+let graphics: GpuEncoder | undefined;
+
+const toBytes = (vector: Float32Array): Int8Array => Int8Array.from(vector, (x) => Math.round(x * 127));
+
+// The graphics chip counts as usable only if it gives the same vector as the processor.
+async function startGraphics(file: ArrayBuffer): Promise<boolean> {
+  try {
+    const made = await GpuEncoder.create(file, navigator.gpu);
+    if (!made) return false;
+    const text = "A short text to check whether the graphics chip and the processor agree.";
+    const [a, b] = [await made.embed([text]), toBytes(encoder!.embed(text))];
+    if (a.every((x, i) => Math.abs(x - b[i]!) <= 4)) graphics = made;
+    else made.close();
+    return graphics === made;
+  } catch {
+    return false;
+  }
+}
 
 async function answer(request: Request): Promise<unknown> {
   if (request.type === "load") {
-    encoder = await Encoder.create(request.file);
-    return undefined;
+    encoder ??= await Encoder.create(request.file);
+    return request.graphics && (await startGraphics(request.file));
   }
   if (request.type === "map") return buildMap(request.input);
   if (!encoder) throw new Error("The model is not loaded.");
   if (request.type === "question") return encoder.embedQuery(request.text).slice();
+  if (request.graphics) return graphics!.embed(request.texts);
   const out = new Int8Array(request.texts.length * encoder.outputs);
-  request.texts.forEach((text, i) => {
-    const vector = encoder!.embed(text);
-    for (let k = 0; k < vector.length; k++) out[i * vector.length + k] = Math.round(vector[k]! * 127);
-  });
+  request.texts.forEach((text, i) => out.set(toBytes(encoder!.embed(text)), i * encoder!.outputs));
   return out;
 }
 

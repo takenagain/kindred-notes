@@ -30,7 +30,7 @@ const REPEATED_FROM = 12;
 const REPEATED_UNTIL = 6; // once known, it stays known down to this number, so that notes near the limit do not flicker
 
 const READS_AT_ONCE = 16;
-const NOTES_AT_ONCE = 8;
+const NOTES_AT_ONCE = 64; // the graphics chip needs a lot of text at once to be fast
 const SLICE_MS = 10;
 const SAVE_EVERY_MS = 60_000;
 

@@ -8,9 +8,10 @@ export interface WorkerLike {
   terminate(): void;
 }
 
+// graphics: on the graphics chip. For "load", the answer says whether that is possible.
 export type Request =
-  | { type: "load"; file: ArrayBuffer }
-  | { type: "embed"; texts: string[] }
+  | { type: "load"; file: ArrayBuffer; graphics: boolean }
+  | { type: "embed"; texts: string[]; graphics: boolean }
   | { type: "question"; text: string }
   | { type: "map"; input: MapInput };
 
@@ -22,8 +23,10 @@ interface Job {
 
 interface Member {
   worker: WorkerLike;
-  job: Job | undefined;
-  loaded: boolean;
+  jobs: Job[]; // what it is working on
+  loaded: boolean; // has the model
+  graphics: boolean; // is the one that uses the graphics chip
+  ready: boolean; // has the model on the graphics chip
 }
 
 export interface EngineOptions {
@@ -31,20 +34,28 @@ export interface EngineOptions {
   loadModel: () => Promise<ArrayBuffer>;
   maxWorkers: number;
   idleMs: number;
+  graphics: boolean; // try the graphics chip for large amounts of text
 }
+
+const WORTH_IT = 64; // texts: for less, starting the graphics chip takes longer than the work
+const PIECE = 512; // texts in one message to it
 
 export class Engine {
   private readonly queue: Job[] = [];
   private readonly members: Member[] = [];
   private idle: ReturnType<typeof setTimeout> | undefined;
   private closed = false;
+  private waiting = false;
   private lastId = 0;
+  private graphics: boolean; // false once it turned out not to work
 
-  constructor(private readonly options: EngineOptions) {}
+  constructor(private readonly options: EngineOptions) {
+    this.graphics = options.graphics;
+  }
 
   // One vector of 256 numbers from -127 to 127 per text, one after the other.
   embed(texts: string[]): Promise<Int8Array> {
-    return this.add({ type: "embed", texts }, false);
+    return this.add({ type: "embed", texts, graphics: false }, false);
   }
 
   question(text: string): Promise<Float32Array> {
@@ -68,46 +79,101 @@ export class Engine {
       const job: Job = { request, resolve: resolve as (result: never) => void, reject };
       if (urgent) this.queue.unshift(job);
       else this.queue.push(job);
-      this.next();
+      // Not at once: many small jobs that come together may be one large piece of work.
+      if (this.waiting) return;
+      this.waiting = true;
+      queueMicrotask(() => {
+        this.waiting = false;
+        if (!this.closed) this.next();
+      });
     });
   }
 
   private next(): void {
     clearTimeout(this.idle);
     while (this.queue.length > 0) {
-      const free = this.members.find((m) => !m.job) ?? (this.members.length < this.options.maxWorkers ? this.start() : undefined);
+      const large = this.isLarge();
+      const holder = this.members.find((m) => m.graphics);
+      const free = large && holder ? (holder.jobs.length === 0 ? holder : undefined) : (this.members.find((m) => m.jobs.length === 0) ?? this.start());
       if (!free) return;
-      const job = this.queue.shift()!;
-      free.job = job;
-      void this.run(free, job);
+      if (large) free.graphics = true;
+      free.jobs = large ? this.takePiece() : [this.queue.shift()!];
+      void this.run(free);
     }
-    if (this.members.every((m) => !m.job)) {
+    if (this.members.every((m) => m.jobs.length === 0)) {
       this.idle = setTimeout(() => {
         for (const member of [...this.members]) this.drop(member, new Error("The worker was idle."));
       }, this.options.idleMs);
     }
   }
 
-  private start(): Member {
-    const member: Member = { worker: this.options.createWorker(), job: undefined, loaded: false };
+  // Is the next job for the graphics chip?
+  private isLarge(): boolean {
+    if (!this.graphics || this.queue[0]!.request.type !== "embed") return false;
+    if (this.members.some((m) => m.ready)) return true;
+    let texts = 0;
+    for (const { request } of this.queue) if (request.type === "embed") texts += request.texts.length;
+    return texts >= WORTH_IT;
+  }
+
+  private takePiece(): Job[] {
+    const jobs = [this.queue.shift()!];
+    let texts = textsOf(jobs[0]!).length;
+    while (this.queue[0]?.request.type === "embed" && texts + textsOf(this.queue[0]).length <= PIECE) {
+      jobs.push(this.queue.shift()!);
+      texts += textsOf(jobs[jobs.length - 1]!).length;
+    }
+    return jobs;
+  }
+
+  private start(): Member | undefined {
+    if (this.members.length >= this.options.maxWorkers) return undefined;
+    const member: Member = { worker: this.options.createWorker(), jobs: [], loaded: false, graphics: false, ready: false };
     this.members.push(member);
     return member;
   }
 
-  private async run(member: Member, job: Job): Promise<void> {
+  private async run(member: Member): Promise<void> {
+    const { jobs } = member;
     try {
-      if (!member.loaded && job.request.type !== "map") {
-        const file = await this.options.loadModel();
-        await this.send(member, { type: "load", file }, [file]);
-        member.loaded = true;
+      if (member.graphics && jobs[0]!.request.type === "embed") await this.runOnGraphics(member, jobs);
+      else {
+        if (!member.loaded && jobs[0]!.request.type !== "map") await this.load(member, false);
+        jobs[0]!.resolve((await this.send(member, jobs[0]!.request)) as never);
       }
-      job.resolve((await this.send(member, job.request)) as never);
     } catch (e) {
-      job.reject(e instanceof Error ? e : new Error(String(e)));
+      for (const job of jobs) job.reject(e instanceof Error ? e : new Error(String(e)));
       if (!member.loaded) this.drop(member);
     }
-    if (member.job === job) member.job = undefined;
+    if (member.jobs === jobs) member.jobs = [];
     if (!this.closed) this.next();
+  }
+
+  // Many jobs in one message. If the graphics chip does not work, they go back into the queue for the processor.
+  private async runOnGraphics(member: Member, jobs: Job[]): Promise<void> {
+    try {
+      member.ready ||= (await this.load(member, true)) === true;
+      if (!member.ready) throw new Error("There is no usable graphics chip.");
+      const vectors = (await this.send(member, { type: "embed", texts: jobs.flatMap(textsOf), graphics: true })) as Int8Array;
+      const texts = jobs.reduce((n, job) => n + textsOf(job).length, 0);
+      let start = 0;
+      for (const job of jobs) {
+        const end = start + (textsOf(job).length * vectors.length) / texts;
+        job.resolve(vectors.slice(start, end) as never);
+        start = end;
+      }
+    } catch (e) {
+      if (this.closed) throw e;
+      this.graphics = member.graphics = member.ready = false;
+      this.queue.unshift(...jobs);
+    }
+  }
+
+  private async load(member: Member, graphics: boolean): Promise<unknown> {
+    const file = await this.options.loadModel();
+    const answer = await this.send(member, { type: "load", file, graphics }, [file]);
+    member.loaded = true;
+    return answer;
   }
 
   private send(member: Member, request: Request, transfer: Transferable[] = []): Promise<unknown> {
@@ -131,6 +197,8 @@ export class Engine {
     const at = this.members.indexOf(member);
     if (at >= 0) this.members.splice(at, 1);
     member.worker.terminate();
-    if (reason) member.job?.reject(reason);
+    if (reason) for (const job of member.jobs) job.reject(reason);
   }
 }
+
+const textsOf = ({ request }: Job): string[] => (request.type === "embed" ? request.texts : []);

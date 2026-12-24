@@ -1,25 +1,37 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Engine, type WorkerLike } from "../src/engine/engine";
 
+interface Message {
+  type: string;
+  texts?: string[];
+  graphics?: boolean;
+}
+
+// The vector of the text "5" is 5, 5, 5, ...
+const vectorsOf = (texts: string[]) => Int8Array.from(texts.flatMap((t) => new Array<number>(256).fill(Number(t) || 0)));
+
 // A worker that answers after a while, and can be told to fail.
 class FakeWorker implements WorkerLike {
   static all: FakeWorker[] = [];
   static failWith: string | undefined;
+  static graphics = true; // whether this machine has a usable graphics chip
+  static graphicsFail = false;
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onerror: ((event: { message?: string }) => void) | null = null;
-  readonly seen: { type: string; texts?: string[] }[] = [];
+  readonly seen: Message[] = [];
   ended = false;
 
   constructor() {
     FakeWorker.all.push(this);
   }
 
-  postMessage(message: { id: number; type: string; texts?: string[] }): void {
+  postMessage(message: Message & { id: number }): void {
     this.seen.push(message);
     setTimeout(() => {
       if (this.ended) return;
-      if (FakeWorker.failWith && message.type !== "load") this.onmessage?.({ data: { id: message.id, error: FakeWorker.failWith } });
-      else this.onmessage?.({ data: { id: message.id, result: message.type === "embed" ? new Int8Array(message.texts!.length * 256) : new Float32Array(256) } });
+      const error = message.type === "load" ? undefined : message.graphics && FakeWorker.graphicsFail ? "device lost" : FakeWorker.failWith;
+      const result = message.type === "embed" ? vectorsOf(message.texts!) : message.type === "load" ? !!message.graphics && FakeWorker.graphics : new Float32Array(256);
+      this.onmessage?.({ data: error ? { id: message.id, error } : { id: message.id, result } });
     }, 10);
   }
 
@@ -29,13 +41,15 @@ class FakeWorker implements WorkerLike {
 }
 
 let loads = 0;
-const engine = (maxWorkers = 2) =>
-  new Engine({ createWorker: () => new FakeWorker(), loadModel: async () => (loads++, new ArrayBuffer(8)), maxWorkers, idleMs: 1000 });
+const engine = (maxWorkers = 2, graphics = false) =>
+  new Engine({ createWorker: () => new FakeWorker(), loadModel: async () => (loads++, new ArrayBuffer(8)), maxWorkers, idleMs: 1000, graphics });
 
 beforeEach(() => {
   vi.useFakeTimers();
   FakeWorker.all = [];
   FakeWorker.failWith = undefined;
+  FakeWorker.graphics = true;
+  FakeWorker.graphicsFail = false;
   loads = 0;
 });
 afterEach(() => vi.useRealTimers());
@@ -46,7 +60,7 @@ describe("the pool", () => {
     expect(FakeWorker.all).toHaveLength(0);
   });
 
-  test("loads the model once per worker and answers in order", async () => {
+  test("loads the model once per worker, and takes a question first when both come together", async () => {
     const e = engine(1);
     const answers = Promise.all([e.embed(["a", "b"]), e.question("c")]);
     await vi.advanceTimersByTimeAsync(100);
@@ -54,7 +68,7 @@ describe("the pool", () => {
     expect(vectors).toHaveLength(512);
     expect(question).toHaveLength(256);
     expect(loads).toBe(1);
-    expect(FakeWorker.all[0]!.seen.map((m) => m.type)).toEqual(["load", "embed", "question"]);
+    expect(FakeWorker.all[0]!.seen.map((m) => m.type)).toEqual(["load", "question", "embed"]);
   });
 
   test("uses more workers for a long queue, up to the limit", async () => {
@@ -119,5 +133,72 @@ describe("the pool", () => {
     await waiting;
     await expect(e.embed(["x"])).rejects.toThrow(/closed/i);
     expect(FakeWorker.all.every((w) => w.ended)).toBe(true);
+  });
+});
+
+describe("with a graphics chip", () => {
+  const notes = Array.from({ length: 40 }, (_, n) => [n, n + 40, n + 80].map(String));
+  const all = (e: Engine) => Promise.all(notes.map((texts) => e.embed(texts)));
+  const right = notes.map((texts) => vectorsOf(texts));
+  const embeds = () => FakeWorker.all.flatMap((w) => w.seen.filter((m) => m.type === "embed"));
+
+  test("one worker does a large amount of text in few large pieces, and everyone gets the right vectors", async () => {
+    const answers = all(engine(4, true));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await answers).toEqual(right);
+    expect(FakeWorker.all).toHaveLength(1);
+    expect(embeds().every((m) => m.graphics)).toBe(true);
+    expect(embeds().length).toBeLessThan(5);
+  });
+
+  test("a few texts are not worth starting it", async () => {
+    const answer = engine(4, true).embed(["1", "2"]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await answer).toEqual(vectorsOf(["1", "2"]));
+    expect(FakeWorker.all.flatMap((w) => w.seen).some((m) => m.graphics)).toBe(false);
+  });
+
+  test("a question does not wait for a large piece of work", async () => {
+    const e = engine(2, true);
+    const answers = all(e);
+    await vi.advanceTimersByTimeAsync(15);
+    const question = e.question("now");
+    await vi.advanceTimersByTimeAsync(200);
+    await question;
+    await answers;
+    expect(FakeWorker.all[1]!.seen.map((m) => m.type)).toEqual(["load", "question"]);
+  });
+
+  test("a machine without one uses the processor", async () => {
+    FakeWorker.graphics = false;
+    const answers = all(engine(3, true));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await answers).toEqual(right);
+    expect(embeds().some((m) => m.graphics)).toBe(false);
+    expect(FakeWorker.all).toHaveLength(3);
+  });
+
+  test("when it fails, the processor does the same work, and it is not tried again", async () => {
+    FakeWorker.graphicsFail = true;
+    const e = engine(3, true);
+    const answers = all(e);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await answers).toEqual(right);
+    expect(embeds().filter((m) => m.graphics)).toHaveLength(1);
+    const again = all(e);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await again).toEqual(right);
+    expect(embeds().filter((m) => m.graphics)).toHaveLength(1);
+  });
+
+  test("it can be used after all workers were busy with small work", async () => {
+    const e = engine(2, true);
+    const small = [e.embed(["1"]), e.question("a"), e.question("b")];
+    await vi.advanceTimersByTimeAsync(5);
+    const answers = all(e);
+    await vi.advanceTimersByTimeAsync(500);
+    await Promise.all(small);
+    expect(await answers).toEqual(right);
+    expect(embeds().some((m) => m.graphics)).toBe(true);
   });
 });
