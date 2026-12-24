@@ -175,8 +175,14 @@ describe("the graph of topics", () => {
 describe("the graph of topics, large", () => {
   // 3,400 notes in 40 topics with three parts each, 24,000 links and 20,000 similar pairs, made with a fixed random sequence.
   function bigWorld(): GraphData {
+    // mulberry32: a fixed sequence of numbers from 0 to 1.
     let seed = 7;
-    const random = (): number => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const random = (): number => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
     const notes: MapNote[] = [];
     for (let i = 0; i < 3400; i++) notes.push(at(`topic ${i % 40}/Note ${i}.md`, random() * 10000, random() * 10000, i % 40, 40 + (i % 120)));
     const bigGroups: StoredGroup[] = [
@@ -208,5 +214,6 @@ describe("the graph of topics, large", () => {
     expect(built).toBeLessThan(500);
     expect(perCall).toBeLessThan(0.1);
     expect(view.lineA.length).toBeGreaterThan(1000);
+    expect(big.pairA.length).toBeGreaterThan(20000);
   });
 });
