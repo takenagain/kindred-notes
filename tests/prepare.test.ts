@@ -1,0 +1,89 @@
+import { describe, expect, test } from "vitest";
+import { folderText, lineKey, noteTitle, readLines, sectionInput, splitSections } from "../src/text/prepare";
+
+const none = () => false;
+const text = (md: string) => readLines(md).lines.map((l) => l.text).filter(Boolean);
+
+describe("reading lines", () => {
+  test("front matter, comments, embeds, addresses and markup go", () => {
+    const md = [
+      "---", "tags: [a]", "---", "# Title **bold**", "- [x] done with [[folder/Other note|the other]] and [site](https://x.y/z)",
+      "> quoted `code` ==mark==", "![[picture.png]]", "%% hidden %% visible <br> https://example.org/abc", "1. first", "___",
+    ].join("\n");
+    expect(text(md)).toEqual(["Title bold", "done with the other and site", "quoted code mark", "visible", "first"]);
+  });
+
+  test("line numbers are those of the file, also after front matter and generated blocks", () => {
+    const md = "---\na: 1\n---\n\nfirst\n%% folder-links:start (x) %%\n- [[a]]\n- [[b]]\n%% folder-links:end %%\nlast";
+    expect(readLines(md).lines.filter((l) => l.text).map((l) => [l.line, l.text])).toEqual([[4, "first"], [9, "last"]]);
+  });
+
+  test("a link to a heading keeps note and heading, without the folder", () => {
+    expect(text("see [[a/b/Bread#Second rise]]")).toEqual(["see Bread Second rise"]);
+  });
+
+  test("query blocks are not text", () => {
+    expect(text("before\n```dataview\nTABLE a FROM b\n```\n```js\nlet x\n```\nafter")).toEqual(["before", "js", "let x", "after"]);
+  });
+
+  test("only the text elements of a drawing count", () => {
+    const md = "---\nexcalidraw-plugin: parsed\n---\n# Excalidraw Data\n## Text Elements\nBox one ^abcdefgh\n\nBox two ^12345678\n\n%%\n## Drawing\n```compressed-json\nN4KAkAR\n```\n%%";
+    expect(text(md)).toEqual(["Box one", "Box two"]);
+  });
+
+  test("a note with nothing but generated links is marked", () => {
+    expect(readLines("%% folder-links:start %%\n- [[a]]\n%% folder-links:end %%").generated).toBe(true);
+    expect(readLines("text").generated).toBe(false);
+  });
+});
+
+describe("splitting", () => {
+  const split = (md: string, repeated: (key: string) => boolean = none) => splitSections(readLines(md).lines, repeated);
+
+  test("short parts stay together, a heading starts a new section once there is enough text", () => {
+    const long = "word ".repeat(60).trim();
+    const s = split(`# One\nshort\n## Two\n${long}\n## Three\n${long}`);
+    expect(s.map((x) => [x.line, x.heading])).toEqual([[0, "One"], [4, "One > Three"]]);
+    expect(s[0]!.text).toBe(`short Two. ${long}`);
+  });
+
+  test("no section is longer than 1,000 characters, also without spaces to cut at", () => {
+    const s = split(`${"abc ".repeat(700)}\n${"z ".repeat(900)}`);
+    expect(Math.max(...s.map((x) => x.text.length))).toBeLessThanOrEqual(1000);
+    expect(s.map((x) => x.text).join(" ").replace(/ /g, "").length).toBe(2100 + 900);
+  });
+
+  test("repeated lines are left out, whatever their numbers are", () => {
+    const repeated = (key: string) => key === lineKey("Water: 3 glasses");
+    expect(split("Water: 12 glasses\nmy day", repeated).map((x) => x.text)).toEqual(["my day"]);
+  });
+
+  test("a very short last section joins the one before", () => {
+    const long = "word ".repeat(199).trim();
+    expect(split(`${long}\n${long}\nend`)).toHaveLength(2);
+  });
+
+  test("at most 300 sections per note", () => {
+    expect(split(`${"word ".repeat(200)}\n`.repeat(400))).toHaveLength(300);
+  });
+
+  test("an empty note has no section", () => {
+    expect(split("")).toEqual([]);
+  });
+});
+
+describe("what the model reads", () => {
+  test("title, headings, text; a date as title is left out", () => {
+    const section = { line: 0, heading: "A > B", text: "text" };
+    expect(sectionInput("Bread", section)).toBe("Bread. A > B. text");
+    expect(sectionInput("2026-12-24", section)).toBe("A > B. text");
+    expect(sectionInput("2026-12-24 Thursday", { ...section, heading: "" })).toBe("text");
+  });
+
+  test("titles and folder names", () => {
+    expect(noteTitle("a/b/Plan.excalidraw.md")).toBe("Plan");
+    expect(folderText("journal/2026/12-December/x.md")).toBe("journal");
+    expect(folderText("food/meal-prep/x.md")).toBe("food, meal-prep");
+    expect(folderText("x.md")).toBe("");
+  });
+});
