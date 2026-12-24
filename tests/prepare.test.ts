@@ -18,6 +18,33 @@ describe("reading lines", () => {
     expect(readLines(md).lines.filter((l) => l.text).map((l) => [l.line, l.text])).toEqual([[4, "first"], [9, "last"]]);
   });
 
+  test("line ends of Windows change nothing", () => {
+    const md = "---\na: 1\n---\n# Dough\nflour\n\n## Oven\n```dataview\nTABLE a\n```\n%% x:start %%\n- [[a]]\n%% x:end %%\nstone";
+    expect(readLines(md.replace(/\n/g, "\r\n"))).toEqual(readLines(md));
+    const drawing = "---\nexcalidraw-plugin: parsed\n---\n## Text Elements\nBox one ^abcdefgh\n\n%%\n## Drawing\n%%";
+    expect(text(drawing.replace(/\n/g, "\r\n"))).toEqual(["Box one"]);
+  });
+
+  test("pictures written into the text go, words that look a little like them stay", () => {
+    expect(text("before url(data:image/svg+xml;utf8,%3Csvg) metadata:value data:next")).toEqual(["before url( metadata:value data:next"]);
+  });
+
+  test("a note full of blocks or brackets that never end is read at once", () => {
+    const start = performance.now();
+    readLines("%% list:start %% text\n".repeat(600));
+    readLines("[".repeat(40_000));
+    readLines("![[a ".repeat(10_000));
+    expect(performance.now() - start).toBeLessThan(600);
+  });
+
+  test("a slash in the text of a link is not a folder", () => {
+    expect(text("see [[work/plans|the Q1/Q2 plan]] and [[work/plans#Costs]]")).toEqual(["see the Q1/Q2 plan and plans Costs"]);
+  });
+
+  test("tags go, smaller and greater stay", () => {
+    expect(text("if a < b and c > d then <b class='x'>stop</b><br/> <!-- hidden --> now")).toEqual(["if a < b and c > d then stop now"]);
+  });
+
   test("a link to a heading keeps note and heading, without the folder", () => {
     expect(text("see [[a/b/Bread#Second rise]]")).toEqual(["see Bread Second rise"]);
   });
@@ -78,6 +105,9 @@ describe("what the model reads", () => {
     expect(sectionInput("Bread", section)).toBe("Bread. A > B. text");
     expect(sectionInput("2026-12-24", section)).toBe("A > B. text");
     expect(sectionInput("2026-12-24 Thursday", { ...section, heading: "" })).toBe("text");
+    expect(sectionInput("2026-12-24 14.30", { ...section, heading: "" })).toBe("text");
+    expect(sectionInput("2026-12-24 Trip to the coast", { ...section, heading: "" })).toBe("Trip to the coast. text");
+    expect(sectionInput("1984", { ...section, heading: "" })).toBe("1984. text");
   });
 
   test("titles and folder names", () => {

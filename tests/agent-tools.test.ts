@@ -9,8 +9,14 @@ class FakeResponse {
   ended = false;
   writeHead(status: number, headers: Record<string, unknown> = {}): this {
     this.status = status;
-    this.headers = headers;
+    this.headers = { ...this.headers, ...headers };
     return this;
+  }
+  setHeader(name: string, value: string): void {
+    this.headers[name.toLowerCase()] = value;
+  }
+  hasHeader(name: string): boolean {
+    return name.toLowerCase() in this.headers;
   }
   write(chunk: Uint8Array | string): boolean {
     this.body += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk);
@@ -109,6 +115,28 @@ describe("connecting", () => {
     expect(Object.keys(server)).not.toContain("handleMcp");
   });
 
+  test("a server that keeps its function on the object itself gets it back", async () => {
+    const itsOwn = server.handleMcp.bind(server);
+    server.handleMcp = itsOwn;
+    tools.attach(host);
+    expect((await call("tools/list")).json().result.tools).toHaveLength(3);
+    tools.detach();
+    expect(server.handleMcp).toBe(itsOwn);
+  });
+
+  test("the length is right too when the server set it before", async () => {
+    const itsOwn = server.handleMcp.bind(server);
+    server.handleMcp = (req, res) => {
+      const { writeHead } = res;
+      res.setHeader("Content-Length", "66");
+      res.writeHead = (status) => writeHead.call(res, status);
+      return itsOwn(req, res);
+    };
+    tools.attach(host);
+    const res = await call("tools/list");
+    expect(res.headers["content-length"]).toBe(String(new TextEncoder().encode(res.body).length));
+  });
+
   test("a plugin that does not fit is left alone", () => {
     for (const other of [undefined, null, {}, { mcpServer: {} }, { mcpServer: server }, { mcpServer: server, vaultAccess: { getFile: access.getFile } }]) {
       expect(tools.attach(other)).toBe(false);
@@ -121,6 +149,28 @@ describe("connecting", () => {
     tools.attach(host);
     const res = await call("tools/list");
     expect([res.status, res.body]).toEqual([500, "broken"]);
+  });
+
+  test("a new server of the same plugin gets the tools at the next look", async () => {
+    tools.attach(host);
+    host.mcpServer = new FakeServer();
+    expect((await call("tools/list")).json().result.tools).toEqual(own);
+    expect(tools.attach(host)).toBe(true);
+    expect((await call("tools/list")).json().result.tools).toHaveLength(3);
+  });
+
+  test("an answer that comes as events gets the tools too", async () => {
+    server.handleMcp = async (req, res) => {
+      const answer = JSON.stringify({ jsonrpc: "2.0", id: req.body.id, result: { tools: own } });
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(`event: message\ndata: ${answer}\n\n`);
+      res.end();
+    };
+    tools.attach(host);
+    const { body } = await call("tools/list");
+    const [first, data, ...rest] = body.split("\n");
+    expect([first, ...rest]).toEqual(["event: message", "", ""]);
+    expect(JSON.parse(data!.slice(6)).result.tools).toHaveLength(3);
   });
 
   test("connecting twice adds the tools once", async () => {
@@ -144,6 +194,14 @@ describe("the tools", () => {
     const { value } = await callTool("semantic_search", { query: "bread", folder: "b", limit: 5 });
     expect(value.results.map((r: { path: string }) => r.path)).toEqual(["b/Three.md"]);
     expect(asked).toEqual([["search", "bread", 5]]);
+  });
+
+  test("a note that the server finds but does not allow is refused", async () => {
+    host.vaultAccess = { ...access, getFile: (path: string) => ({ path }) };
+    tools.attach(host);
+    const { isError, value } = await callTool("find_related_notes", { path: "Secret/Two.md" });
+    expect([isError, value]).toEqual([true, "Access denied or resource not found."]);
+    expect(asked).toEqual([]);
   });
 
   test("a blocked folder or note is refused like the server does it", async () => {

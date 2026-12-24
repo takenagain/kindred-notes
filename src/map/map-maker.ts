@@ -4,7 +4,7 @@ import type { NoteSource } from "../index/indexer";
 import type { NoteIndex } from "../index/note-index";
 import { prepareNote } from "../index/prepare-note";
 import type { IndexStore } from "../index/store";
-import { noteTitle } from "../text/prepare";
+import { noteTitle, titleWords } from "../text/prepare";
 import type { MapInput, MapResult } from "./build";
 import { chooseColours, matchGroups } from "./colours";
 import { Namer, rankWords, toNames, type Word } from "./names";
@@ -71,7 +71,8 @@ export class MapMaker {
       const text = await vault.read(path).catch(() => "");
       const note = prepareNote(path, text, store.repeated);
       const title = noteTitle(path);
-      namer.add([made.groups[i]!, place[i]!], title, path.slice(0, Math.max(0, path.lastIndexOf("/"))), note.inputs.map((input) => (input.startsWith(title) ? input.slice(title.length) : input)).join("\n"));
+      const words = titleWords(title);
+      namer.add([made.groups[i]!, place[i]!], title, path.slice(0, Math.max(0, path.lastIndexOf("/"))), note.inputs.map((input) => (input.startsWith(words) ? input.slice(words.length) : input)).join("\n"));
       if (i % 40 === 39) await pause();
     }
     const members = parents.map(() => [] as number[]);

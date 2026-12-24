@@ -165,6 +165,18 @@ describe("while Obsidian runs", () => {
     expect(reader.get("old/Shoes.md")).toBeDefined();
   });
 
+  test("a note that cannot be read right now stays as it was", async () => {
+    const { index, indexer } = await start();
+    await indexer.scan();
+    const before = index.get("run/Shoes.md");
+    vault.onRead = () => {
+      throw new Error("busy");
+    };
+    await indexer.apply(["run/Shoes.md"]);
+    expect(before).toBeDefined();
+    expect(index.get("run/Shoes.md")).toBe(before);
+  });
+
   test("a deleted note", async () => {
     const { index, indexer } = await start();
     await indexer.scan();

@@ -35,6 +35,8 @@ interface Response {
   writeHead(status: number, ...rest: unknown[]): unknown;
   write(chunk: Uint8Array | string, ...rest: unknown[]): boolean;
   end(chunk?: unknown, ...rest: unknown[]): unknown;
+  hasHeader?(name: string): boolean;
+  setHeader?(name: string, value: string): unknown;
 }
 
 type Handler = (req: { body?: Call }, res: Response) => Promise<void>;
@@ -94,6 +96,8 @@ function fits(host: unknown): host is Host {
 
 export class AgentTools {
   private host: Host | undefined;
+  private added: Handler | undefined;
+  private restore: () => void = () => undefined;
 
   constructor(
     private readonly finder: Finder,
@@ -102,12 +106,13 @@ export class AgentTools {
 
   // host: the running "Local Vault MCP" plugin. Returns false, and changes nothing, when it is not what we know.
   attach(host: unknown): boolean {
-    if (this.host && this.host === host) return true;
+    if (this.host && this.host === host && this.host.mcpServer.handleMcp === this.added) return true;
     this.detach();
     if (!fits(host)) return false;
     const { mcpServer } = host;
+    const own = Object.getOwnPropertyDescriptor(mcpServer, "handleMcp"); // usually none: it comes from the class
     const original = mcpServer.handleMcp.bind(mcpServer) as Handler;
-    mcpServer.handleMcp = async (req, res) => {
+    this.added = mcpServer.handleMcp = async (req, res) => {
       const call = req.body;
       const name = call?.params?.name;
       if (call?.method === "tools/call" && TOOLS.some((t) => t.name === name)) return this.answer(host, call, res);
@@ -115,13 +120,17 @@ export class AgentTools {
       return original(req, res);
     };
     this.host = host;
+    this.restore = () => {
+      if (own) Object.defineProperty(mcpServer, "handleMcp", own);
+      else delete (mcpServer as Partial<Host["mcpServer"]>).handleMcp;
+    };
     return true;
   }
 
-  // The added function lies on the object itself. Without it the server's own one is back.
+  // Gives the server its own function back.
   detach(): void {
-    if (this.host) delete (this.host.mcpServer as Partial<Host["mcpServer"]>).handleMcp;
-    this.host = undefined;
+    if (this.host) this.restore();
+    this.host = this.added = undefined;
   }
 
   private async answer(host: Host, call: Call, res: Response): Promise<void> {
@@ -148,7 +157,7 @@ export class AgentTools {
     if (tool === "find_related_notes") {
       if (typeof args.path !== "string") throw new Refused('"path" must be the path of a note.');
       const file = access.getFile(args.path, { markdownOnly: true });
-      if (!file) throw new Refused(DENIED);
+      if (!file || !access.isFileAllowed(file)) throw new Refused(DENIED);
       return this.finder.related(file.path, limit, accept);
     }
     const { query, folder } = args;
@@ -187,6 +196,7 @@ function addToAnswer(res: Response): void {
     Object.assign(res, send);
     const text = chunks.map((c, i) => decoder.decode(c, { stream: i < chunks.length - 1 })).join("");
     const body = new TextEncoder().encode(withTools(text));
+    if (res.hasHeader?.("Content-Length")) res.setHeader?.("Content-Length", String(body.length));
     if (head) {
       const headers = head[head.length - 1];
       if (typeof headers === "object" && headers !== null && !Array.isArray(headers)) {
@@ -201,13 +211,19 @@ function addToAnswer(res: Response): void {
 
 const decoder = new TextDecoder();
 
+// The answer is one JSON text, or a stream of events with one in every "data:" line.
 function withTools(text: string): string {
+  return addTools(text) ?? text.replace(/^(data: ?)(.+)$/gm, (line, head: string, json: string) => head + (addTools(json) ?? line.slice(head.length)));
+}
+
+// Undefined if this is not a list of tools.
+function addTools(json: string): string | undefined {
   try {
-    const answer = JSON.parse(text) as { result?: { tools?: unknown[] } };
-    if (!Array.isArray(answer.result?.tools)) return text;
+    const answer = JSON.parse(json) as { result?: { tools?: unknown[] } };
+    if (!Array.isArray(answer.result?.tools)) return undefined;
     answer.result.tools.push(...TOOLS);
     return JSON.stringify(answer);
   } catch {
-    return text;
+    return undefined;
   }
 }

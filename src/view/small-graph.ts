@@ -79,8 +79,8 @@ export class SmallGraph {
     this.el.toggle(data !== undefined && data.hits.length > 0);
     if (!data || data.hits.length === 0) return;
     const width = this.el.clientWidth;
-    if (width === 0) return;
     this.box = { width, height: Math.round(Math.max(180, Math.min(320, width * 0.8))) };
+    if (width === 0) return; // hidden: "resize" draws it when it is seen again
     const { box } = this;
     const { hits } = data;
     const centre = { x: box.width / 2, y: box.height / 2 };

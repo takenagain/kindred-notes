@@ -32,7 +32,7 @@ const REPEATED_UNTIL = 6; // once known, it stays known down to this number, so 
 const READS_AT_ONCE = 16;
 const NOTES_AT_ONCE = 64; // the graphics chip needs a lot of text at once to be fast
 const SLICE_MS = 10;
-const SAVE_EVERY_MS = 60_000;
+const SAVE_EVERY_MS = 180_000; // not more often: every time, sync uploads what was saved
 
 export class Indexer {
   onProgress: (progress: Progress) => void = () => undefined;
@@ -68,8 +68,8 @@ export class Indexer {
       try {
         for (const path of paths) {
           const text = vault.has(path) ? await this.read(path) : undefined;
-          if (text === undefined) this.remove(path);
-          else await this.put(prepareNote(path, text, this.parts.store.repeated), vectorsOf(index.get(path)));
+          if (text !== undefined) await this.put(prepareNote(path, text, this.parts.store.repeated), vectorsOf(index.get(path)));
+          else if (!vault.has(path)) this.remove(path);
         }
         await this.updateFolders();
       } finally {

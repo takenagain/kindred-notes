@@ -40,9 +40,15 @@ class Signal {
   emit(): void {
     for (const listener of [...this.listeners]) listener();
   }
+
+  // Nobody is told anything any more.
+  close(): void {
+    this.listeners.clear();
+  }
 }
 
 const QUIET_MS = 30_000; // an edited note is computed when it has been left alone for this long
+const AGAIN_MS = 5 * 60_000; // after a failure
 const SHOW_EVERY_MS = 5_000; // during the first run, the views get the notes that are done so far
 
 export class Core {
@@ -58,7 +64,9 @@ export class Core {
   private readonly edited = new Map<string, number>(); // path and time of the last edit
   private renamed: [from: string, to: string][] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private again: ReturnType<typeof setTimeout> | undefined;
   private loading: Promise<void> | undefined;
+  private last: Promise<void> = Promise.resolve();
   private drawn: { map: CurrentMap | undefined; places: Map<string, MapNote> } | undefined;
   private closed = false;
 
@@ -67,7 +75,7 @@ export class Core {
     const { index } = this;
     this.store = new IndexStore(files, folder, index);
     this.indexer = new Indexer({ index, store: this.store, model: engine, vault, pause });
-    this.maps = new MapMaker({ index, store: this.store, vault, engine, pause, includes: (path) => host.onMap(path) });
+    this.maps = new MapMaker({ index, store: this.store, vault, engine, pause, includes: (path) => host.onMap(path) && vault.has(path) });
     this.fresh = new FreshNote({ index, store: this.store, model: engine, vault });
     this.changed.on(() => (this.drawn = undefined));
     let shown = 0;
@@ -81,9 +89,12 @@ export class Core {
     };
   }
 
-  // Reads the index. Only the first call does it.
+  // Reads the index. Only the first call does it, unless that failed.
   load(): Promise<void> {
-    return (this.loading ??= this.refresh());
+    return (this.loading ??= this.refresh().catch((e: unknown) => {
+      this.loading = undefined;
+      throw e;
+    }));
   }
 
   get isLoaded(): boolean {
@@ -96,17 +107,19 @@ export class Core {
   }
 
   // Compares all notes with the index, computes what is missing, and makes the map when it is out of date.
-  async update(): Promise<void> {
-    await this.load();
-    await this.work(async () => {
+  update(): Promise<void> {
+    return this.work(async () => {
+      await this.load();
       await this.indexer.scan();
       if (this.maps.isOld()) await this.makeMap();
     });
   }
 
-  async updateMap(): Promise<void> {
-    await this.load();
-    await this.work(() => this.makeMap());
+  updateMap(): Promise<void> {
+    return this.work(async () => {
+      await this.load();
+      await this.makeMap();
+    });
   }
 
   // Also for new and deleted notes.
@@ -124,8 +137,9 @@ export class Core {
   }
 
   // Related notes, nearest first. "show" gets the stored answer at once, and a second one if the note was edited since.
-  async related(path: string, limit: number, show: (hits: Hit[]) => void, accept?: (path: string) => boolean): Promise<void> {
+  async related(path: string, limit: number, show: (hits: Hit[]) => void, accepted?: (path: string) => boolean): Promise<void> {
     await this.load();
+    const accept = this.present(accepted);
     const answer = (entry: NoteEntry): Hit[] =>
       entry.lines.length > 0 ? this.index.relatedTo(entry, limit, accept) : this.index.relatedToAll(this.host.linksFrom(path), path, limit, accept);
     const stored = this.index.get(path);
@@ -135,17 +149,24 @@ export class Core {
     else if (!stored) show([]);
   }
 
-  async search(text: string, limit: number, accept?: (path: string) => boolean): Promise<Hit[]> {
+  async search(text: string, limit: number, accepted?: (path: string) => boolean): Promise<Hit[]> {
     await this.load();
     const question = text.trim();
-    return question ? this.index.search(await this.host.engine.question(question), question, limit, accept) : [];
+    return question ? this.index.search(await this.host.engine.question(question), question, limit, this.present(accepted)) : [];
+  }
+
+  // On a device that only reads, the index may still list notes that were deleted or left out since.
+  private present(accepted: (path: string) => boolean = () => true): (path: string) => boolean {
+    return (path) => this.host.vault.has(path) && accepted(path);
   }
 
   // The text that a hit is about. Undefined for a note without text, or one that is gone.
   async passage(hit: Hit): Promise<Section | undefined> {
     const text = await this.host.vault.read(hit.path).catch(() => "");
     const sections = splitSections(readLines(text).lines, (key) => this.store.repeated.has(hash32(key)));
-    return sections.find((s) => s.line === hit.line) ?? sections[hit.section];
+    // By its line, because the note may have changed since. A long line can hold several sections.
+    const there = sections[hit.section];
+    return there?.line === hit.line ? there : (sections.find((s) => s.line === hit.line) ?? there);
   }
 
   map(): CurrentMap | undefined {
@@ -171,6 +192,9 @@ export class Core {
   close(): void {
     this.closed = true;
     clearTimeout(this.timer);
+    clearTimeout(this.again);
+    this.changed.close();
+    this.progress.close();
   }
 
   private draw(): NonNullable<Core["drawn"]> {
@@ -208,7 +232,12 @@ export class Core {
     await this.maps.build();
   }
 
-  private async work(task: () => Promise<void>): Promise<void> {
+  // One after the other. A task never fails: what went wrong is in the status, and later everything is checked again.
+  private work(task: () => Promise<void>): Promise<void> {
+    return (this.last = this.last.then(() => this.run(task)));
+  }
+
+  private async run(task: () => Promise<void>): Promise<void> {
     if (this.closed || !this.host.keepsIndex()) return;
     let problem = "";
     try {
@@ -217,6 +246,8 @@ export class Core {
       if (this.closed) return;
       problem = e instanceof Error ? e.message : String(e);
       console.error("Kindred Notes:", e);
+      clearTimeout(this.again);
+      this.again = setTimeout(() => void this.update(), AGAIN_MS);
     }
     this.say({ work: "none", done: 0, total: 0, problem });
     this.changed.emit();

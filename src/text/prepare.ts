@@ -24,11 +24,12 @@ const SHORT_REST = 80;
 
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---[^\S\n]*(?:\r?\n|$)/;
 // Blocks between "%% name:start %%" and "%% name:end %%": lists of links that a script keeps up to date.
-const GENERATED = /%%\s*([\w-]+):start\b[\s\S]*?%%[\s\S]*?%%\s*\1:end\b[\s\S]*?%%/g;
+const GENERATED = /%%\s*([\w-]+):start\b(?:(?!%%)[\s\S])*%%[\s\S]*?%%\s*\1:end\b(?:(?!%%)[\s\S])*%%/g;
 const COMMENT = /%%[\s\S]*?%%/g;
 const QUERY = /^(`{3,}|~{3,})[^\S\n]*(?:dataview|dataviewjs|tasks|query|base|button)\b[\s\S]*?^\1/gm;
 const DRAWING_TEXT = /^#+ Text Elements[^\S\n]*\n([\s\S]*?)(?=^#+ (?:Embedded Files|Element Links|Drawing)\b|^%%|(?![\s\S]))/m;
-const DATE_TITLE = /^[\d\s._:/-]{6,}$|^\d{4}-\d\d-\d\d/;
+const DATE_TITLE = /^[\d\s._:/-]{6,}$|^\d{4}-\d\d-\d\d[\s_,.-]*(?:mon|tues|wednes|thurs|fri|satur|sun)day$/i;
+const LEADING_DATE = /^\d{4}-\d\d-\d\d[\s_,.-]+/;
 const MONTH = /^(?:January|February|March|April|May|June|July|August|September|October|November|December)$/;
 
 // "https://site.org/2024/how-to-bake-bread-5bcb80de" says "how to bake bread".
@@ -46,13 +47,14 @@ function wordsOfAddress(address: string): string {
 
 function clean(line: string): string {
   const text = line
-    .replace(/!\[\[[^\]]*\]\]/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, (_all, target: string) => target.split("/").pop()!.replace(/#/g, " "))
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    // The limits keep a line with thousands of open brackets from taking forever.
+    .replace(/!\[\[[^\]]{0,1000}\]\]/g, " ")
+    .replace(/!\[[^\]]{0,1000}\]\([^)]*\)/g, " ")
+    .replace(/\[\[([^\]|]{0,1000})(?:\|([^\]]{0,1000}))?\]\]/g, (_all, target: string, shown?: string) => shown ?? target.split("/").pop()!.replace(/#/g, " "))
+    .replace(/\[([^\]]{0,1000})\]\([^)]*\)/g, "$1")
     .replace(/<(https?:\/\/[^>\s]+)>/g, " $1 ")
-    .replace(/<[^>\n]{1,300}>/g, " ")
-    .replace(/data:\S+/g, " ")
+    .replace(/<(?:\/?[a-z]|!--)[^>\n]{0,300}>/gi, " ")
+    .replace(/\bdata:[\w/+.-]+[;,]\S+/g, " ")
     .replace(/https?:\/\/\S+/g, wordsOfAddress)
     .replace(/\S{60,}/g, " ")
     .replace(/^\s*(?:>\s*)*(?:[-*+]\s+(?:\[.\]\s*)?|\d+[.)]\s+)?/, "")
@@ -81,7 +83,7 @@ export function readLines(markdown: string): NoteText {
   const lines = own
     .replace(QUERY, newlines)
     .replace(COMMENT, (c) => newlines(c) || " ")
-    .split("\n")
+    .split(/\r?\n/)
     .map((raw, i) => {
       const heading = /^(#{1,6})\s+(.*)$/.exec(raw);
       return { line: i + skipped, level: heading ? heading[1]!.length : 0, text: clean(heading ? heading[2]! : raw) };
@@ -158,8 +160,13 @@ export function noteTitle(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1).replace(/(?:\.excalidraw)?\.md$/, "");
 }
 
+// What a title says, without its date. Empty for a day in a journal.
+export function titleWords(title: string): string {
+  return DATE_TITLE.test(title) ? "" : title.replace(LEADING_DATE, "");
+}
+
 export function sectionInput(title: string, section: Section): string {
-  return [DATE_TITLE.test(title) ? "" : title, section.heading, section.text].filter(Boolean).join(". ");
+  return [titleWords(title), section.heading, section.text].filter(Boolean).join(". ");
 }
 
 // The folder names that say something: no numbers in front, no years, no months.

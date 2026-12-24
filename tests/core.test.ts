@@ -8,13 +8,18 @@ import { FakeDisk, FakeModel, FakeVault } from "./fake-vault";
 let vault: FakeVault;
 let disk: FakeDisk;
 let model: FakeModel;
+let maps: number; // how many were made
 const cores: Core[] = [];
 
 function core(options: { keepsIndex?: boolean } = {}): Core {
   const engine = {
     embed: (texts: string[]) => model.embed(texts),
     question: (text: string) => model.question(text),
-    map: async (input: MapInput) => buildMap(input),
+    map: async (input: MapInput) => {
+      maps++;
+      for (let i = 0; i < 1000; i++) await Promise.resolve(); // it takes a while
+      return buildMap(input);
+    },
   };
   const made = new Core({ files: disk, folder: "x", vault, engine, keepsIndex: () => options.keepsIndex ?? true, onMap: (path) => !path.startsWith("recipes/"), linksFrom: (path) => (path === "food/food.md" ? ["food/Bread.md"] : []), pause: () => Promise.resolve() });
   cores.push(made);
@@ -27,6 +32,7 @@ beforeEach(() => {
   vault = new FakeVault();
   disk = new FakeDisk();
   model = new FakeModel();
+  maps = 0;
   vault.notes.set("food/Bread.md", "# Dough\nflour and water\n\n# Oven\n" + "hot stone and steam ".repeat(20));
   vault.notes.set("food/Rye.md", "rye flour and water");
   vault.notes.set("sport/Run.md", "a long run with new shoes");
@@ -53,6 +59,15 @@ describe("on the computer that keeps the index", () => {
     expect(c.map()!.notes.map((n) => n.path).sort()).toEqual(["food/Bread.md", "food/Rye.md", "sport/Run.md"]);
     expect(c.colourOf("food/Bread.md")).toBeTypeOf("number");
     expect(c.colourOf("recipes/Pie.md")).toBeUndefined();
+  });
+
+  test("work that comes together is done one after the other, so the map is made once", async () => {
+    const c = core();
+    const busy: string[] = [];
+    c.progress.on(() => busy.push(c.status.work));
+    await Promise.all([c.update(), c.update(), c.update()]);
+    expect(maps).toBe(1);
+    expect(busy.indexOf("none")).toBeGreaterThan(busy.indexOf("map"));
   });
 
   test("an edited note is taken up once it has been left alone for half a minute", async () => {
@@ -98,6 +113,52 @@ describe("on the computer that keeps the index", () => {
     expect(c.index.size).toBe(4);
   });
 
+  test("after a failure everything is checked again some minutes later", async () => {
+    const c = core();
+    await c.update();
+    vault.notes.set("sport/Run.md", "rye flour");
+    vault.notes.delete("recipes/Pie.md");
+    c.noteEdited("sport/Run.md");
+    c.noteEdited("recipes/Pie.md");
+    model.error = "the worker stopped";
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(c.status.problem).toBe("the worker stopped");
+    model.error = undefined;
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(c.status.problem).toBe("");
+    expect(c.index.get("recipes/Pie.md")).toBeUndefined();
+    expect(c.index.related("sport/Run.md", 1)[0]!.path).toBe("food/Rye.md");
+  });
+
+  test("a disk that fails once does not end everything", async () => {
+    await core().update();
+    const c = core();
+    const stat = disk.stat.bind(disk);
+    disk.stat = () => Promise.reject(new Error("busy"));
+    await expect(c.search("rye", 5)).rejects.toThrow("busy");
+    await c.update();
+    expect(c.status.problem).toBe("busy");
+    disk.stat = stat;
+    expect(await c.search("rye", 5)).not.toEqual([]);
+  });
+
+  test("after closing nobody is told anything", async () => {
+    const c = core();
+    let closed = false;
+    const late: string[] = [];
+    c.changed.on(() => closed && late.push("changed"));
+    c.progress.on(() => {
+      if (closed) late.push(c.status.work);
+      else if (c.status.work === "computing") {
+        closed = true;
+        c.close();
+      }
+    });
+    await c.update();
+    expect(closed).toBe(true);
+    expect(late).toEqual([]);
+  });
+
   test("nothing happens after closing", async () => {
     const c = core();
     await c.update();
@@ -127,6 +188,18 @@ describe("on a device that only reads", () => {
     reader.noteEdited("food/Rye.md");
     await vi.advanceTimersByTimeAsync(60_000);
     expect(disk.writes).toEqual([]);
+  });
+
+  test("a note that was deleted or left out there is gone at once", async () => {
+    await core().update();
+    const reader = core({ keepsIndex: false });
+    vault.notes.delete("food/Rye.md");
+    const seen: string[] = [];
+    await reader.related("food/Bread.md", 5, (hits) => seen.push(...hits.map((h) => h.path)));
+    seen.push(...(await reader.search("rye flour", 5)).map((h) => h.path));
+    seen.push(...reader.map()!.notes.map((n) => n.path));
+    expect(seen).toContain("sport/Run.md");
+    expect(seen).not.toContain("food/Rye.md");
   });
 
   test("a note that was edited there: first the stored answer, then the right one", async () => {
@@ -161,6 +234,15 @@ describe("questions", () => {
     expect(answers).toHaveLength(1);
     expect(answers[0]![0]).toBe("food/Rye.md");
     expect((await finderFor(c).related("food/food.md", 3, () => true)).map((f) => f.path)).toEqual(answers[0]);
+  });
+
+  test("the passage of a long line is the part of it that matched", async () => {
+    vault.notes.set("sport/Run.md", "a long run with new shoes ".repeat(60) + "warm dough on the bench ".repeat(60));
+    const c = core();
+    await c.update();
+    const hit = (await c.search("dough bench", 5)).find((h) => h.path === "sport/Run.md")!;
+    expect(hit.section).toBeGreaterThan(0);
+    expect((await c.passage(hit))!.text).toContain("dough on the bench");
   });
 
   test("the passage that matched, with its heading and line", async () => {

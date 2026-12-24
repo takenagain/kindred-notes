@@ -92,13 +92,13 @@ export default class KindredNotesPlugin extends Plugin {
   // Obsidian calls this when sync replaced data.json.
   async onExternalSettingsChange(): Promise<void> {
     this.settings = mergeSettings(await this.loadData());
-    this.applySettings();
+    this.applySettings(true);
   }
 
   change(settings: Partial<Settings>): void {
     this.settings = { ...this.settings, ...settings };
     void this.saveData(this.settings);
-    this.applySettings();
+    this.applySettings("leaveOut" in settings || "leaveOffMap" in settings);
   }
 
   keepsIndex(): boolean {
@@ -198,10 +198,10 @@ export default class KindredNotesPlugin extends Plugin {
     else this.agents.detach();
   }
 
-  private applySettings(): void {
+  private applySettings(otherNotes: boolean): void {
     this.connectAgents();
     this.core.changed.emit();
-    if (this.keepsIndex()) void this.core.update();
+    if (otherNotes && this.keepsIndex()) void this.core.update();
   }
 }
 

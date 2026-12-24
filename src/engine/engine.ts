@@ -128,7 +128,15 @@ export class Engine {
 
   private start(): Member | undefined {
     if (this.members.length >= this.options.maxWorkers) return undefined;
-    const member: Member = { worker: this.options.createWorker(), jobs: [], loaded: false, graphics: false, ready: false };
+    let worker: WorkerLike;
+    try {
+      worker = this.options.createWorker();
+    } catch (e) {
+      // With another worker at work, that one does everything. Without one, nothing will ever be done.
+      if (this.members.length === 0) for (const job of this.queue.splice(0)) job.reject(e instanceof Error ? e : new Error(String(e)));
+      return undefined;
+    }
+    const member: Member = { worker, jobs: [], loaded: false, graphics: false, ready: false };
     this.members.push(member);
     return member;
   }
