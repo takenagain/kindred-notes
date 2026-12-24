@@ -49,11 +49,15 @@ What is on the page:
 | Links between them, with an arrow from the note that has the link to the other note; both ways: a head at both ends | on | links on/off, arrows on/off |
 | Similar notes, as thin lines without a head | on | on/off, "at least … % similar" |
 | Notes without any line | on | on/off |
-| Folder and theme notes (notes with links but not on the map), as hollow dots in the middle of the notes they link | off | on/off |
+| Folder and theme notes (notes with links but not on the map), as hollow dots in the middle of the notes they link. Also a note without text of its own (empty) that two or more notes of the map link to: it is a topic that the notes link to, so it is a hollow dot too | off | on/off |
 | Filter | empty | words, `path:`, `file:`, `tag:`, quotes, `-` for not: the subset of Obsidian's search that needs no text of the notes |
+| Search by meaning, top right: a question and Enter light the notes that answer it, with their count; Escape clears it. Also in the side panel, with or without an open note | empty | the question |
 | Titles, dot size, line width | middle | three sliders |
 
 - A dot is larger when more links go in and out, like in Obsidian, but at most twice as large.
+- The first view leaves room for the controls: the Groups button and the search and icons at the top, the legend at the left
+  when it is open, and 24 px at every edge, so that a name at the edge of the map is not under a control or cut off.
+- Two Topics pages show the same options: a change in one is made in the others too.
 - Pointing at a note: its lines and their other ends stay, everything else steps back. Links that go out, links that
   come in and similar notes have different looks (colour and dash), explained by a small legend in the options. The
   neighbours show their titles, at most 12. After the usual delay Obsidian shows the preview of the page.
@@ -98,7 +102,8 @@ u32 number of notes with similars  per note, sorted by hash:  u32 hash32(path), 
 - Obsidian must have finished resolving links first, otherwise an incomplete table would be written. The wait lasts at
   most 60 seconds (`links-ready.ts`); then the task fails, says why, and is tried again later.
 - The page reads the table with the notes that are on the map, so a note in a folder left out or left off the map is no
-  dot and no line. The table keeps those links anyway, so that a change of the settings needs no write.
+  dot and no line. The table keeps those links and those similar pairs anyway, so that a change of the settings needs
+  no write, and a folder that is taken back in shows its similar notes at once, without a similar pass.
 - The iPad reads it like the other files. Without the file, the page has no lines and works.
 
 ## The layout

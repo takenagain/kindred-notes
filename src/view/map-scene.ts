@@ -3,7 +3,11 @@
 import { neighbours, surroundings, type Colouring, type Graph, type Kind, type View } from "./graph-model";
 import type { Area } from "./camera";
 import type { GraphOptions } from "../settings-data";
+import type { CurrentMap } from "../map/map-maker";
+import { groupsWithDots } from "./drawn";
+import type { Scene } from "./map-picture";
 
+export const FAR_AWAY = 0.03; // share of a group's notes that may lie far from the rest, on each side
 export const WHOLE: Area = { left: 0, top: 0, right: 10_000, bottom: 10_000 };
 const NEIGHBOURS = 12; // titles shown for the neighbours of the hovered note
 
@@ -57,4 +61,32 @@ export function areaOf(view: View, nodes: ArrayLike<number>, skip = 0): Area {
   const [left, right] = range(Array.from(nodes, (n) => view.x[n]!));
   const [top, bottom] = range(Array.from(nodes, (n) => view.y[n]!));
   return { left: left - 200, right: right + 200, top: top - 200, bottom: bottom + 200 };
+}
+
+// The state of the page as the picture needs it, for a map that is made and its table: nothing lit yet.
+export function sceneOf(map: CurrentMap, graph: Graph, view: View, options: GraphOptions): Scene {
+  const groupsShown = groupsWithDots(map.notes, view.dots, graph.mapCount, map.groups.length);
+  return { graph, view, options, groups: map.groups, groupsShown, pick: -1, hover: -1, strong: undefined, near: [], open: -1, lit: undefined, focus: undefined, named: [] };
+}
+
+// The area that a legend entry covers: its shown notes, far-away ones left out. The whole map when none of them is shown.
+export function entryViewArea(graph: Graph, view: View, colours: Colouring, entry: number): Area {
+  const entryOf = graph.entryOf[colours];
+  const dots: number[] = [];
+  for (const node of view.dots) if (entryOf[node] === entry && node < graph.mapCount) dots.push(node);
+  return dots.length > 0 ? areaOf(view, dots, FAR_AWAY) : WHOLE;
+}
+
+// The hovered note of the picture, undefined for none: its neighbours and lines stay strong, the others step back.
+export function lightHover(scene: Scene, node: number | undefined): void {
+  const { graph, view } = scene;
+  scene.hover = node !== undefined && view.shown[node] ? node : -1;
+  scene.strong = undefined;
+  scene.near = [];
+  if (scene.hover < 0) return;
+  const strong = new Uint8Array(graph.count);
+  strong[scene.hover] = 1;
+  scene.near = neighbourTitles(graph, view, scene.hover);
+  for (const n of scene.near) strong[n] = 1;
+  scene.strong = strong;
 }

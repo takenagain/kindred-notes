@@ -16,8 +16,13 @@ account, no paid version and no network code in it.
 
 One computer keeps the index. It uses the graphics chip (WebGPU, which is Metal on a Mac) when there is a lot to do,
 and otherwise the processor. The index is a set of small files in the plugin's folder, so the sync that carries your
-vault also carries the index. Phones and tablets only read it. They compute the notes on the screen if they are new or
-were edited there, and the words you search for.
+vault also carries the index, the map and the table of links and similar notes.
+
+Phones and tablets never write the index and never make the map. They read the map and the table. They compute two
+things themselves: the words you search for (in the search by meaning, on the Topics page and in the side panel), and
+the notes on the screen that are new or were edited on that device and are not in the index yet. A tablet or a phone
+shows no map before the computer that keeps the index has run this version once: that run writes the table of links
+and similar notes again, with the similar pairs of folders that are left out or off the map.
 
 With 3,300 notes, the first index takes about a minute on an M2 Max with its graphics chip, and about seven minutes
 without it. After that, only what changes is computed, half a minute after the last edit of a note.
@@ -42,7 +47,9 @@ the first time.
   opens it. It works with the core plugin "Graph view" switched off as well: the settings then come from the vault's
   `graph.json`. If a future Obsidian does not offer its graph to other plugins, the page says so, and Topics still works.
 - **Topics** colours the notes by topic, by smaller topic or by folder. A line is a link, with an arrow from the note
-  that has the link to the note it points to. Similar notes are thin lines without arrows.
+  that has the link to the note it points to. Similar notes are thin lines without arrows. The first view leaves room
+  for the controls, so no name lies under them. The search field at the top right lights the notes that answer a
+  question, with their count.
   - Point at a note: its lines stay, the rest steps back, and the titles of up to 12 neighbours show. Obsidian's page
     preview follows after a moment, without a key.
   - Click opens the note. Cmd or the middle button opens it in a new tab. Right-click gives Obsidian's file menu with
@@ -58,7 +65,8 @@ the first time.
 
 - The icon with a fork in the left ribbon opens the graph, in the mode used last. The commands "Open graph", "Open
   graph of links", "Open graph of topics" and "Open local graph" are in the command palette, as are "Open related
-  notes" and "Search by meaning". "Open graph" is on Cmd+G when the core plugin is off.
+  notes" and "Search by meaning". "Open graph" is on Cmd+G when the core plugin is off. When the core plugin "Graph
+  view" is switched on, Cmd+G is its own; the plugin follows the switch while Obsidian runs, with no restart.
 - Click a note to open it, hold Cmd or Ctrl to open it in a new tab, and right-click it for more. On the map, a tap
   shows a card with a button to open the note.
 - The pin keeps the panel on one note while you open others.

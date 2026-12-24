@@ -10,6 +10,7 @@ export interface Area {
 // Pixels at the edges of the screen that lie under something else.
 export interface Covered {
   left: number;
+  right: number;
   top: number;
   bottom: number;
 }
@@ -23,7 +24,7 @@ export interface View {
 const FARTHEST = 0.5; // half the size at which everything fits
 const NEAREST = 60;
 const MARGIN = 0.92;
-const FREE: Covered = { left: 0, top: 0, bottom: 0 };
+const FREE: Covered = { left: 0, right: 0, top: 0, bottom: 0 };
 
 export class Camera {
   width = 1;
@@ -71,7 +72,7 @@ export class Camera {
   show(area: Area, covered = FREE): void {
     this.scale = Math.min(this.scaleFor(area, covered), this.whole * NEAREST);
     this.centre = {
-      x: (area.left + area.right) / 2 - covered.left / 2 / this.scale,
+      x: (area.left + area.right) / 2 - (covered.left - covered.right) / 2 / this.scale,
       y: (area.top + area.bottom) / 2 - (covered.top - covered.bottom) / 2 / this.scale,
     };
   }
@@ -102,7 +103,7 @@ export class Camera {
 
   private scaleFor(area: Area, covered: Covered): number {
     const [w, h] = [Math.max(1e-9, area.right - area.left), Math.max(1e-9, area.bottom - area.top)];
-    return Math.min(Math.max(1, this.width - covered.left) / w, Math.max(1, this.height - covered.top - covered.bottom) / h) * MARGIN;
+    return Math.min(Math.max(1, this.width - covered.left - covered.right) / w, Math.max(1, this.height - covered.top - covered.bottom) / h) * MARGIN;
   }
 }
 

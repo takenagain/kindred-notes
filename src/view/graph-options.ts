@@ -2,11 +2,15 @@
 import { Setting, setIcon, SearchComponent } from "obsidian";
 import type { GraphOptions } from "../settings-data";
 import { Later } from "./later";
-import { HEAD_HALF_WIDTH, headSize, LINK_ALPHA, LINK_WIDTH, SIMILAR_ALPHA, SIMILAR_WIDTH } from "./map-lines";
+import { HEAD_HALF_WIDTH, headSize, LINK_ALPHA, LINK_WIDTH, SIMILAR_WIDTH } from "./map-lines";
 import { lineWidth } from "./map-scale";
 
 const FILTER_MS = 300; // the filter is applied once typing pauses
 const KEY_STROKE = "var(--graph-line, var(--text-faint))"; // the colour of the lines on the map
+// The sample of the key is stronger than the similar lines on the map: at the map's colour and alpha it is lost on the
+// light theme (the line is thin). Its own colour and alpha are for the panel only; the width is the map's.
+const KEY_SIMILAR_STROKE = "var(--text-muted)";
+const KEY_SIMILAR_ALPHA = 0.9;
 
 type Change = (patch: Partial<GraphOptions>) => void;
 
@@ -124,7 +128,7 @@ export class GraphOptionsPanel {
     const row = parent.createDiv({ cls: "kindred-line-key-row" });
     const svg = row.createSvg("svg", { cls: "kindred-line-key-sample", attr: { width: "40", height: "12", viewBox: "0 0 40 12", "aria-hidden": "true" } });
     const similar = kind === "similar";
-    const style = `stroke: ${KEY_STROKE}; stroke-opacity: ${similar ? SIMILAR_ALPHA : LINK_ALPHA}; stroke-width: ${lineWidth(similar ? SIMILAR_WIDTH : LINK_WIDTH, this.options.lines, 1)}`;
+    const style = `stroke: ${similar ? KEY_SIMILAR_STROKE : KEY_STROKE}; stroke-opacity: ${similar ? KEY_SIMILAR_ALPHA : LINK_ALPHA}; stroke-width: ${lineWidth(similar ? SIMILAR_WIDTH : LINK_WIDTH, this.options.lines, 1)}`;
     svg.createSvg("line", { attr: { x1: "3", y1: "6", x2: "37", y2: "6", style } });
     // Similar notes have no direction, so no heads. A head sits where the link ends, and both ends for "both".
     if (!similar) {
