@@ -68,6 +68,7 @@ export function fillLegend(list: HTMLElement, items: LegendItem[], picked: numbe
   for (const item of items) {
     const row = list.createEl("button", { cls: "kindred-map-group", attr: { "data-group": String(item.entry) } });
     row.toggleClass("is-active", item.entry === picked);
+    row.setAttribute("aria-pressed", String(item.entry === picked));
     row.createDiv({ cls: "kindred-dot", attr: { style: colourStyle(item.colour) } });
     row.createSpan({ cls: "kindred-map-group-name", text: item.name });
     row.createSpan({ cls: "kindred-map-group-size", text: item.count.toLocaleString("en") });

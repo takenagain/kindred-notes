@@ -4,6 +4,7 @@ import type { GraphOptions } from "../settings-data";
 import { shorten } from "./arrange";
 import type { Camera } from "./camera";
 import { colourOf, type Graph, type View } from "./graph-model";
+import { isDrawn } from "./drawn";
 import { chooseNames, groupLabel, type Name } from "./names";
 import { drawLines } from "./map-lines";
 import { dotRadius, titlesFrom } from "./map-scale";
@@ -14,6 +15,7 @@ export interface Scene {
   view: View;
   options: GraphOptions;
   groups: StoredGroup[]; // the groups of the map, with the places of their names
+  groupsShown: Uint8Array; // per group, 1 when one of its notes has a dot: only those get a name
   pick: number; // a group picked in the legend, -1 for none
   hover: number; // the note under the mouse or tapped, -1 for none
   strong: Uint8Array | undefined; // the hovered note and its neighbours: the rest steps back
@@ -66,8 +68,9 @@ export class MapPicture {
     const fade = (node: number): boolean => (scene.lit !== undefined && !scene.lit[node]) || (scene.strong !== undefined && !scene.strong[node]);
     this.drawDots(dots.filter((d) => fade(d.node)), scene, DIM);
     this.drawDots(dots.filter((d) => !fade(d.node)), scene, 1);
-    if (scene.open >= 0) this.ring(camera, scene, scene.open, radiusOf(scene.open) + 4, style.accent, 2.5);
-    if (scene.hover >= 0) this.ring(camera, scene, scene.hover, radiusOf(scene.hover) + 2.5, style.text, 2);
+    // A ring goes only round a dot that is drawn: the open note may be hidden by the filter.
+    if (scene.open >= 0 && isDrawn(scene.view, scene.focus, scene.open)) this.ring(camera, scene, scene.open, radiusOf(scene.open) + 4, style.accent, 2.5);
+    if (scene.hover >= 0 && isDrawn(scene.view, scene.focus, scene.hover)) this.ring(camera, scene, scene.hover, radiusOf(scene.hover) + 2.5, style.text, 2);
     this.drawNames(camera, scene, dots, radiusOf);
   }
 
@@ -159,8 +162,8 @@ export class MapPicture {
       add(shorten(scene.graph.notes[node]!.title, LONGEST_TITLE), x, y + radiusOf(node) + 10, 12, strong ? 600 : 400, style.text, strong);
     };
 
-    // The names of groups, unless a search or a legend entry is shown: then only the groups of the entry.
-    const shown = scene.groups.filter((g, i) => scene.pick < 0 || scene.pick === i || scene.pick === g.parent);
+    // The names of groups with a dot on the screen, unless a search or a legend entry is shown: then only the groups of the entry.
+    const shown = scene.groups.filter((g, i) => scene.groupsShown[i] === 1 && (scene.pick < 0 || scene.pick === i || scene.pick === g.parent));
     const write = (g: StoredGroup, size: number, colour: string, must: boolean): void => {
       const { x, y } = camera.toScreen(g.x, g.y);
       add(groupLabel(g.name, camera.width * zoom), x, y, size, 600, colour, must);

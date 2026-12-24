@@ -15,13 +15,22 @@ export interface LineScene {
   radius(node: number): number; // on the screen, of the dot
 }
 
-const LINK_ALPHA = 0.38;
-const SIMILAR_ALPHA = 0.2;
-const FADED_ALPHA = 0.05;
-const LINK_WIDTH = 1;
-const SIMILAR_WIDTH = 0.6;
+// Shared with the key of the options, which draws the same kinds of lines. A link is Obsidian's own graph line at full
+// strength (its colour is --graph-line); similar notes are weaker, so that links stay the lines to follow.
+export const LINK_ALPHA = 1;
+export const SIMILAR_ALPHA = 0.45;
+export const LINK_WIDTH = 1;
+export const SIMILAR_WIDTH = 0.6;
+export const HEAD_HALF_WIDTH = 0.45; // half the width of an arrow head, in its lengths
+
+const FADED_ALPHA = 0.1; // lines between notes that step back
 const STRONG_WIDTH = 1.5;
 const ARROW = 6; // length of an arrow head, in pixels at a width of 1
+
+// How long an arrow head is at a thickness of the lines (the option "Line thickness").
+export function headSize(lines: number): number {
+  return ARROW * Math.max(0.7, lines);
+}
 
 // Batches: a style for lines, and one for arrow heads per style. Kept apart so that each one is one stroke or fill.
 type Stroke = "link" | "similar" | "faded" | "out" | "in" | "near";
@@ -121,9 +130,9 @@ function addHead(path: Path2D, p: { x: number; y: number }, q: { x: number; y: n
   const [ux, uy] = [(q.x - p.x) / length, (q.y - p.y) / length];
   const tip = scene.radius(to) + 1;
   const [tx, ty] = [q.x - ux * tip, q.y - uy * tip];
-  const size = ARROW * Math.max(0.7, scene.options.lines);
+  const size = headSize(scene.options.lines);
   const [bx, by] = [tx - ux * size, ty - uy * size];
-  const [nx, ny] = [-uy * size * 0.45, ux * size * 0.45];
+  const [nx, ny] = [-uy * size * HEAD_HALF_WIDTH, ux * size * HEAD_HALF_WIDTH];
   // No closePath: fill closes the triangle itself, and closePath alone cost most of a frame with every head.
   path.moveTo(tx, ty);
   path.lineTo(bx + nx, by + ny);
