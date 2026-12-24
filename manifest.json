@@ -1,7 +1,7 @@
 {
   "id": "kindred-notes",
   "name": "Kindred Notes",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "minAppVersion": "1.8.7",
   "description": "Related notes beside the open note, a graph page of links and topics, and search by meaning. Fully offline.",
   "author": "takenagain",
