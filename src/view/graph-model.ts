@@ -162,10 +162,9 @@ export function buildGraph(data: GraphData): Graph {
     deg[a]!++;
     deg[pairB[p]!]!++;
   });
-  let most = 0;
-  for (const d of deg) most = Math.max(most, d);
-  // The most linked note is two times as large; the others grow with the logarithm of their links.
-  const size = Float64Array.from(deg, (d) => (most > 0 ? 1 + Math.log(1 + d) / Math.log(1 + most) : 1));
+  // From 1 up to, never quite, 2: a note with 20 links is one and a half times as large as a note without links. A fixed
+  // curve keeps a dot the same size when other notes come or go.
+  const size = Float64Array.from(deg, (d) => 1 + d / (d + 20));
 
   const x = new Float64Array(count);
   const y = new Float64Array(count);

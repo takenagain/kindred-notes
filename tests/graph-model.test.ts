@@ -162,13 +162,13 @@ describe("the graph of topics", () => {
     ]);
   });
 
-  test("a dot is one to two times as large, growing with its links; the most linked note is two times", () => {
+  test("a dot is one to two times as large, growing with its links", () => {
     const size = (path: string): number => graph.size[id(path)]!;
-    expect(size("food/A.md")).toBe(2);
-    expect(size("food/Z.md")).toBe(1);
+    expect(size("food/Z.md")).toBe(1); // no links
+    expect(size("food/A.md")).toBeCloseTo(1 + 4 / 24); // four linked notes
     expect(size("food/B.md")).toBeGreaterThan(1);
     expect(size("food/B.md")).toBeLessThan(size("food/A.md"));
-    for (const value of graph.size) expect(value >= 1 && value <= 2).toBe(true);
+    for (const value of graph.size) expect(value >= 1 && value < 2).toBe(true);
   });
 });
 
