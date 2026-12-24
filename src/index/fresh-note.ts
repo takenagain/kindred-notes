@@ -3,7 +3,7 @@
 import type { NoteEntry } from "./format";
 import type { NoteSource } from "./indexer";
 import type { NoteIndex } from "./note-index";
-import { complete, prepareNote, sameText, vectorsOf } from "./prepare-note";
+import { complete, prepareNote, sameEntry, vectorsOf } from "./prepare-note";
 import type { IndexStore } from "./store";
 
 const KEPT = 8; // entries: the side panel and the lists under the open notes ask for different ones in turn
@@ -38,9 +38,9 @@ export class FreshNote {
     }
     const note = prepareNote(path, text, store.repeated);
     const stored = index.get(path);
-    if (stored && sameText(stored, note)) return stored;
+    if (stored && sameEntry(stored, note)) return stored;
     const before = this.made.get(path);
-    if (before && sameText(before, note)) return before;
+    if (before && sameEntry(before, note)) return before;
     const [fromIndex, fromBefore] = [vectorsOf(stored), vectorsOf(before)];
     const entry = await complete(note, (key) => fromIndex(key) ?? fromBefore(key), (texts) => model.embed(texts));
     this.made.delete(path);

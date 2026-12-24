@@ -494,16 +494,16 @@ describe("when the device is short of something", () => {
 
   test("three minutes of work in an hour: the newest notes first, the others later or by the computer", async () => {
     const core = await start();
-    model.ms = 20_000;
-    for (let i = 0; i < 12; i++) {
+    model.ms = 4_000;
+    for (let i = 0; i < 60; i++) {
       edit(core, `trip/Day ${i}.md`, `walk number${i}`);
       vi.advanceTimersByTime(10);
     }
     await vi.advanceTimersByTimeAsync(30 * MINUTE);
-    expect(model.texts).toHaveLength(9);
-    expect(model.texts[0]).toContain("number11");
+    expect(model.texts).toHaveLength(45);
+    expect(model.texts[0]).toContain("number59");
     expect(core.own.reason).toBe("time");
-    expect(core.waiting).toBe(3);
+    expect(core.waiting).toBe(15);
     vault.reads = 0;
     await lookAgain(core);
     expect(vault.reads).toBe(0); // what waits for the model is not read again and again
@@ -543,11 +543,55 @@ describe("when the device is short of something", () => {
 
   test("no more than 500 own notes", async () => {
     const core = await start();
-    for (let i = 0; i < 520; i++) edit(core, `trip/Day ${i}.md`, `walk number${i}`);
-    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < 180; i++) edit(core, `trip${round}/Day ${i}.md`, `walk number${i}`);
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    }
     expect(core.own.count).toBe(500);
-    expect(core.waiting).toBe(20);
+    expect(core.waiting).toBe(40);
     expect(core.own.reason).toBe("many");
+  });
+
+  // Half an index in the middle of the first sync, or a large import. The device would work for minutes for nothing.
+  test("more than 200 notes at once are the work of the computer", async () => {
+    const core = await start();
+    for (let i = 0; i < 230; i++) edit(core, `trip/Day ${i}.md`, `walk number${i}`);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(model.texts).toEqual([]);
+    expect(core.waiting).toBe(230);
+    expect(core.own.reason).toBe("many");
+    vault.reads = 0;
+    await lookAgain(core);
+    expect(vault.reads).toBe(0);
+    await computer();
+    disk.writes = [];
+    await lookAgain(core);
+    expect(core.waiting).toBe(0);
+    expect(core.own.reason).toBe("");
+    expect(model.texts).toEqual([]);
+  });
+
+  test("time in which the system had stopped the app does not count as work", async () => {
+    const core = await start();
+    model.ms = 20 * MINUTE; // one section, and the app was asleep in the middle of it
+    edit(core, "food/Yeast.md", "yeast and flour");
+    await vi.advanceTimersByTimeAsync(21 * MINUTE);
+    expect(core.own.count).toBe(1);
+    expect(core.own.reason).toBe("");
+    model.ms = 0;
+    edit(core, "food/Salt.md", "salt and pepper");
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(await found(core, "pepper")).toBe("food/Salt.md");
+  });
+
+  test("an update of the plugin in the middle of the work is no reason to stop for a day", async () => {
+    const first = await start();
+    model.ms = 5_000;
+    edit(first, "food/Yeast.md", "yeast and flour");
+    await vi.advanceTimersByTimeAsync(32_000);
+    expect(device.mark).toBe("working");
+    first.close();
+    expect(device.mark).toBeNull();
   });
 
   test("a model that fails is reported, and tried again after some minutes, not at every look", async () => {
@@ -588,6 +632,26 @@ describe("switches", () => {
     expect(await found(core, "yeast")).toBe("food/Yeast.md");
     expect(await found(core, "sourdough")).toBe("sport/Swim.md");
     expect(await found(core, "long run shoes")).toBe("outside/Run.md");
+  });
+
+  test("work of the computer that was still in the queue is not done by a device that only reads now", async () => {
+    keeps = true;
+    const core = make(model, () => keeps, device);
+    model.ms = 5_000;
+    write("food/Salt.md", "salt and pepper");
+    void core.update();
+    await vi.advanceTimersByTimeAsync(1_000); // it computes the salt
+    write("food/Yeast.md", "yeast and flour");
+    void core.update();
+    const stop = core.progress.on(() => {
+      if (core.status.work !== "none") return;
+      stop();
+      disk.writes = [];
+      keeps = false;
+      core.follow();
+    });
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    expect(await found(core, "yeast")).toBe("food/Yeast.md");
   });
 
   // The files would keep the old entries for ever if the own ones counted as already written.

@@ -300,7 +300,7 @@ export class Core {
   }
 
   close(): void {
-    if (this.keeping !== undefined) this.keepNow();
+    this.away();
     this.closed = true;
     clearTimeout(this.timer);
     clearTimeout(this.again);
@@ -489,8 +489,10 @@ export class Core {
   }
 
   // One after the other. A task never fails: what went wrong is in the status, and later everything is checked again.
+  // A task for one role is not done in the other one: only the computer that keeps the index writes files.
   private work(task: () => Promise<void>): Promise<void> {
-    return (this.last = this.last.then(() => this.run(task)));
+    const keeps = this.host.keepsIndex();
+    return (this.last = this.last.then(() => (keeps === this.host.keepsIndex() ? this.run(task) : undefined)));
   }
 
   private async run(task: () => Promise<void>): Promise<void> {

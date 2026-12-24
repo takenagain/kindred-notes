@@ -33,7 +33,9 @@ export interface OwnParts {
   pause: () => Promise<void>;
 }
 
-const MOST_NOTES = 500; // about 4 MB. More than that is work for a computer.
+const MOST_NOTES = 500; // about 4 MB
+const MOST_AT_ONCE = 200; // more notes than this need the model: a part of the index is not here yet, or a large import
+const MOST_COUNTED_MS = 5_000; // for one text. It takes less than a second, unless the system had stopped the app.
 const SHORTEST_REST_MS = 30;
 const SLICE_MS = 10;
 
@@ -60,7 +62,7 @@ export class OwnNotes {
 
   // Why notes wait although the app is in front.
   get reason(): Reason | "many" {
-    return this.parts.guard.reason || (this.own.size >= MOST_NOTES && this.stuck.size > 0 ? "many" : "");
+    return this.parts.guard.reason || (this.stuck.size > MOST_AT_ONCE || (this.stuck.size > 0 && this.own.size >= MOST_NOTES) ? "many" : "");
   }
 
   // Reads what was kept. Returns the notes that may have changed since: all of them the first time.
@@ -81,7 +83,7 @@ export class OwnNotes {
 
   // Would looking at this note now lead to anything?
   canTake(path: string): boolean {
-    return !this.stuck.has(path) || (this.parts.guard.may() && !this.isFull(path));
+    return !this.stuck.has(path) || (this.parts.guard.may() && this.stuck.size <= MOST_AT_ONCE && !this.isFull(path));
   }
 
   // A folder whose name has no vector yet, and the model may work.
@@ -151,7 +153,7 @@ export class OwnNotes {
     try {
       jobs.sort((a, b) => vault.changedAt(b) - vault.changedAt(a));
       for (const [i, path] of jobs.entries()) {
-        if (!guard.may()) return;
+        if (!guard.may() || this.stuck.size > MOST_AT_ONCE) return;
         if (this.isFull(path)) continue;
         const note = await this.read(path);
         if (note && !this.settle(note, everywhere)) {
@@ -260,7 +262,7 @@ export class OwnNotes {
     }
     if (own && sameEntry(own, note)) return true;
     const { entry, missing } = withVectors(note, this.known(path, more));
-    if (missing.length > 0) return false;
+    if (missing.length > 0 || this.isFull(path)) return false;
     this.lay(entry);
     return true;
   }
@@ -293,7 +295,7 @@ export class OwnNotes {
     guard.start();
     const start = performance.now();
     const vector = await model.embed([text]);
-    const took = performance.now() - start;
+    const took = Math.min(MOST_COUNTED_MS, performance.now() - start);
     guard.spent(took);
     this.restUntil = performance.now() + Math.max(SHORTEST_REST_MS, took);
     return vector;

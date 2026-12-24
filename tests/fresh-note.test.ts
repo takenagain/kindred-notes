@@ -28,6 +28,12 @@ test("an unchanged note comes from the index, without the model", async () => {
   expect(model.texts).toEqual([]);
 });
 
+test("lines that moved are followed, without the model", async () => {
+  vault.notes.set("a/Bread.md", "\n\nflour and water");
+  expect(Array.from((await fresh.entry("a/Bread.md"))!.lines)).toEqual([2]);
+  expect(model.texts).toEqual([]);
+});
+
 test("a changed note is computed in memory, the index stays as it is", async () => {
   vault.notes.set("a/Bread.md", "a long run");
   const before = index.get("a/Bread.md");

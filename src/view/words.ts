@@ -15,7 +15,7 @@ const WHY_WAITING = {
   off: "",
   time: "This device has worked for three minutes within an hour. It goes on later, or your computer does it.",
   memory: "Obsidian ended while it worked on notes, so this device leaves them to your computer for a day. To try again now, switch this off and on.",
-  many: "That is as many as this device takes. Your computer does the others.",
+  many: "That is more than this device works out by itself. Your computer does it.",
 };
 
 // What a device that only reads the index did by itself, for its settings page. Empty when there is nothing to say.
