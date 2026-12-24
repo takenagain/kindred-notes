@@ -22,7 +22,7 @@
 
 /* Shared pieces */
 /* Obsidian shows the label of everything as a tooltip. These labels are for screen readers. */
-.kindred-graph svg,
+.kindred-graph-picture,
 .kindred-map canvas {
   --no-tooltip: true;
 }
