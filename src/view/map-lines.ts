@@ -124,8 +124,8 @@ function addHead(path: Path2D, p: { x: number; y: number }, q: { x: number; y: n
   const size = ARROW * Math.max(0.7, scene.options.lines);
   const [bx, by] = [tx - ux * size, ty - uy * size];
   const [nx, ny] = [-uy * size * 0.45, ux * size * 0.45];
+  // No closePath: fill closes the triangle itself, and closePath alone cost most of a frame with every head.
   path.moveTo(tx, ty);
   path.lineTo(bx + nx, by + ny);
   path.lineTo(bx - nx, by - ny);
-  path.closePath();
 }
