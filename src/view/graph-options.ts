@@ -1,13 +1,19 @@
 // The options of the Topics page: a panel in the look of Obsidian's graph controls (its own classes, so both pages match).
-import { debounce, Setting, setIcon, SearchComponent } from "obsidian";
+import { Setting, setIcon, SearchComponent } from "obsidian";
 import type { GraphOptions } from "../settings-data";
+import { Later } from "./later";
+import { HEAD_HALF_WIDTH, headSize, LINK_ALPHA, LINK_WIDTH, SIMILAR_ALPHA, SIMILAR_WIDTH } from "./map-lines";
+import { lineWidth } from "./map-scale";
 
 const FILTER_MS = 300; // the filter is applied once typing pauses
+const KEY_STROKE = "var(--graph-line, var(--text-faint))"; // the colour of the lines on the map
 
 type Change = (patch: Partial<GraphOptions>) => void;
 
 export class GraphOptionsPanel {
   readonly el: HTMLElement;
+  private readonly later: Later;
+  private keyBox: HTMLElement | undefined; // the lines key, drawn again when the thickness changes
 
   // change: called with the options that changed. restore: the standard options are wanted.
   constructor(
@@ -18,14 +24,23 @@ export class GraphOptionsPanel {
   ) {
     this.el = parent.createDiv({ cls: "graph-controls kindred-graph-options" });
     this.el.addEventListener("keydown", (event) => event.stopPropagation()); // arrow keys move the fields, not the map
+    this.later = new Later(this.el.win);
     this.build();
   }
 
-  // The options changed somewhere else (sync): show them.
+  // The options changed somewhere else (sync), or were restored: show them. A filter typed a moment ago is dropped, so it
+  // cannot undo the new values.
   show(options: GraphOptions): void {
+    this.later.cancel();
     this.options = options;
     this.el.empty();
+    this.keyBox = undefined;
     this.build();
+  }
+
+  // Called when the panel closes: the filter typed a moment ago is not applied.
+  cancelPending(): void {
+    this.later.cancel();
   }
 
   private build(): void {
@@ -68,7 +83,7 @@ export class GraphOptionsPanel {
     const holder = field.createDiv({ cls: "kindred-graph-search" });
     const search = new SearchComponent(holder).setPlaceholder("Words, path:, file:, tag:");
     search.setValue(this.options.filter);
-    search.onChange(debounce((value: string) => this.change({ filter: value.trim() }), FILTER_MS, true));
+    search.onChange((value: string) => this.later.schedule(() => this.edit({ filter: value.trim() }), FILTER_MS));
   }
 
   private colours(body: HTMLElement): void {
@@ -76,7 +91,7 @@ export class GraphOptionsPanel {
       d
         .addOptions({ topic: "Topic", part: "Part of a topic", folder: "Folder" })
         .setValue(this.options.colours)
-        .onChange((value) => this.change({ colours: value as GraphOptions["colours"] })),
+        .onChange((value) => this.edit({ colours: value as GraphOptions["colours"] })),
     );
   }
 
@@ -85,9 +100,44 @@ export class GraphOptionsPanel {
     this.toggle(body, "Links", o.links, (links) => ({ links }));
     this.toggle(body, "Arrows", o.arrows, (arrows) => ({ arrows }));
     this.toggle(body, "Similar notes", o.similar, (similar) => ({ similar }));
-    this.slider(body, "Least similar (%)", [50, 95, 1], o.least, (least) => ({ least }));
+    this.slider(body, "Similar from (%)", [50, 95, 1], o.least, (least) => ({ least }));
     this.slider(body, "Line thickness", [0.3, 3, 0.1], o.lines, (lines) => ({ lines }));
+    this.lineKey(body);
   }
+
+  // What the kinds of lines look like: the same colour, width and transparency as on the map, at zoom 1.
+  private lineKey(body: HTMLElement): void {
+    this.keyBox = body.createDiv({ cls: "kindred-line-key" });
+    this.drawKey();
+  }
+
+  private drawKey(): void {
+    const key = this.keyBox!;
+    key.empty();
+    key.createDiv({ cls: "kindred-line-key-note", text: "The arrow points from the note with the link to the linked note." });
+    this.keyRow(key, "Link", "link");
+    this.keyRow(key, "Linked both ways", "both");
+    this.keyRow(key, "Similar notes", "similar");
+  }
+
+  private keyRow(parent: HTMLElement, name: string, kind: "link" | "both" | "similar"): void {
+    const row = parent.createDiv({ cls: "kindred-line-key-row" });
+    const svg = row.createSvg("svg", { cls: "kindred-line-key-sample", attr: { width: "40", height: "12", viewBox: "0 0 40 12", "aria-hidden": "true" } });
+    const similar = kind === "similar";
+    const style = `stroke: ${KEY_STROKE}; stroke-opacity: ${similar ? SIMILAR_ALPHA : LINK_ALPHA}; stroke-width: ${lineWidth(similar ? SIMILAR_WIDTH : LINK_WIDTH, this.options.lines, 1)}`;
+    svg.createSvg("line", { attr: { x1: "3", y1: "6", x2: "37", y2: "6", style } });
+    // Similar notes have no direction, so no heads. A head sits where the link ends, and both ends for "both".
+    if (!similar) {
+      const size = headSize(this.options.lines);
+      const half = size * HEAD_HALF_WIDTH;
+      const head = (tip: number, way: number): string => `${tip},6 ${tip - way * size},${6 - half} ${tip - way * size},${6 + half}`;
+      const fill = `fill: ${KEY_STROKE}; fill-opacity: ${LINK_ALPHA}`;
+      svg.createSvg("polygon", { attr: { points: head(37, 1), style: fill } });
+      if (kind === "both") svg.createSvg("polygon", { attr: { points: head(3, -1), style: fill } });
+    }
+    row.createSpan({ text: name });
+  }
+
 
   private display(body: HTMLElement): void {
     const o = this.options;
@@ -106,7 +156,14 @@ export class GraphOptionsPanel {
 
   // A switch. The value of the options is set by `patch`.
   private toggle(body: HTMLElement, name: string, value: boolean, patch: (v: boolean) => Partial<GraphOptions>): void {
-    new Setting(body).setName(name).addToggle((t) => t.setValue(value).onChange((v) => this.change(patch(v))));
+    new Setting(body).setName(name).addToggle((t) => t.setValue(value).onChange((v) => this.edit(patch(v))));
+  }
+
+  // An option was changed here: the page is told, and the key of the lines is drawn with the new thickness.
+  private edit(patch: Partial<GraphOptions>): void {
+    this.options = { ...this.options, ...patch };
+    this.change(patch);
+    if ("lines" in patch && this.keyBox) this.drawKey();
   }
 
   // A slider from [low, high, step]. Obsidian hides the name of the last row of a section unless the row has its class.
@@ -118,7 +175,7 @@ export class GraphOptionsPanel {
         .setLimits(low, high, step)
         .setValue(value)
         .setDynamicTooltip()
-        .onChange((v) => this.change(patch(v))),
+        .onChange((v) => this.edit(patch(v))),
     );
   }
 }
