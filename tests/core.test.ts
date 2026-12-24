@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Core } from "../src/core";
-import { SIMILAR_PER_NOTE } from "../src/index/edges";
+import { decodeEdges, SIMILAR_PER_NOTE } from "../src/index/edges";
 import { buildMap } from "../src/map/build";
 import { neighbours } from "../src/map/neighbours";
 import type { MapInput } from "../src/map/build";
@@ -11,6 +11,7 @@ let vault: FakeVault;
 let disk: FakeDisk;
 let model: FakeModel;
 let maps: number; // how many were made
+let nears: number; // how many all-pairs passes for similar notes were run
 let links: { from: string; to: string; count: number }[]; // what Obsidian resolved
 let ready: Promise<void>; // when Obsidian has all links
 const cores: Core[] = [];
@@ -24,7 +25,10 @@ function core(options: { keepsIndex?: boolean; leaveOut?: string } = {}): Core {
       for (let i = 0; i < 1000; i++) await Promise.resolve(); // it takes a while
       return buildMap(input);
     },
-    near: async (vectors: Float32Array, count: number) => neighbours(vectors, count, SIMILAR_PER_NOTE),
+    near: async (vectors: Float32Array, count: number) => {
+      nears++;
+      return neighbours(vectors, count, SIMILAR_PER_NOTE);
+    },
   };
   // Left out of the index: not in the vault as far as the index is concerned, but still a Markdown file.
   const left = (path: string): boolean => options.leaveOut !== undefined && path.startsWith(options.leaveOut);
@@ -56,6 +60,7 @@ beforeEach(() => {
   disk = new FakeDisk();
   model = new FakeModel();
   maps = 0;
+  nears = 0;
   links = [];
   ready = Promise.resolve();
   vault.notes.set("food/Bread.md", "# Dough\nflour and water\n\n# Oven\n" + "hot stone and steam ".repeat(20));
@@ -211,13 +216,7 @@ describe("the table of links and similar notes", () => {
     const reader = core({ keepsIndex: false });
     await reader.load();
     const edges = reader.edges();
-    expect(edges.links).toHaveLength(2);
-    expect(edges.links).toEqual(
-      expect.arrayContaining([
-        { from: "food/Bread.md", to: "food/Rye.md", count: 2 },
-        { from: "food/Bread.md", to: "recipes/Pie.md", count: 1 },
-      ]),
-    );
+    expect(edges.links).toEqual([{ from: "food/Bread.md", to: "food/Rye.md", count: 2 }]);
     const pair = edges.similar.find((s) => [s.a, s.b].sort().join() === "food/Bread.md,food/Rye.md")!;
     expect(pair.score).toBeCloseTo(keeper.index.likeness("food/Bread.md", "food/Rye.md"), 2);
     expect(pair.score).toBeGreaterThan(0);
@@ -230,7 +229,7 @@ describe("the table of links and similar notes", () => {
     expect(writes()).toBe(before);
   });
 
-  test("the second update without changes writes nothing, and an edited note one write", async () => {
+  test("the second update without changes writes nothing, and an edit that changes no link writes nothing", async () => {
     const c = core();
     await c.update();
     const first = writes();
@@ -239,7 +238,7 @@ describe("the table of links and similar notes", () => {
     vault.notes.set("sport/Run.md", "rye flour and a long run");
     c.noteEdited("sport/Run.md");
     await vi.advanceTimersByTimeAsync(40_000);
-    expect(writes()).toBe(first + 1);
+    expect(writes()).toBe(first);
   });
 
   test("a renamed note keeps its links", async () => {
@@ -268,12 +267,46 @@ describe("the table of links and similar notes", () => {
     expect(writes()).toBe(1);
   });
 
-  test("a link to a note that is left out of the index is still in the table", async () => {
-    links = [{ from: "food/Bread.md", to: "recipes/Pie.md", count: 1 }];
-    await core({ leaveOut: "recipes/" }).update();
-    const reader = core({ keepsIndex: false, leaveOut: "recipes/" });
+  // Notes in folders left out or left off the map are no dots on the page. The table keeps their links, so that the
+  // settings can change later without a write.
+  test("a link to a note in a folder left out or left off the map is in the table, not on the page", async () => {
+    links = [
+      { from: "food/Bread.md", to: "food/Rye.md", count: 1 },
+      { from: "food/Bread.md", to: "recipes/Pie.md", count: 1 },
+      { from: "food/Bread.md", to: "sport/Run.md", count: 1 },
+    ];
+    await core({ leaveOut: "sport/" }).update();
+    const reader = core({ keepsIndex: false, leaveOut: "sport/" });
     await reader.load();
-    expect(reader.edges().links).toEqual([{ from: "food/Bread.md", to: "recipes/Pie.md", count: 1 }]);
+    expect(reader.edges().links).toEqual([{ from: "food/Bread.md", to: "food/Rye.md", count: 1 }]);
+    const inTable = decodeEdges(disk.files.get("x/edges.bin")!.data, vault.paths())!.links;
+    expect(inTable.map((l) => l.to).sort()).toEqual(["food/Rye.md", "recipes/Pie.md", "sport/Run.md"]);
+  });
+
+  // The page's objects stay the same while nothing it shows changes, so that a tapped card or a chosen group stays.
+  test("the map and the edges are the same objects while nothing changed, and a deleted note goes at once", async () => {
+    links = [{ from: "food/Bread.md", to: "food/Rye.md", count: 1 }];
+    const c = core();
+    await c.update();
+    const map = c.map();
+    const edges = c.edges();
+    c.changed.emit();
+    expect(c.map()).toBe(map);
+    expect(c.edges()).toBe(edges);
+    vault.notes.delete("sport/Run.md");
+    c.changed.emit();
+    expect(c.map()).not.toBe(map);
+    expect(c.map()!.notes.map((n) => n.path)).not.toContain("sport/Run.md");
+  });
+
+  test("a new map is another object, and the groups of the old one are not kept", async () => {
+    const c = core();
+    await c.update();
+    const map = c.map();
+    vault.notes.set("food/Rye.md", "a long run with new shoes");
+    await c.updateMap();
+    expect(c.map()).not.toBe(map);
+    expect(c.map()!.groups).not.toBe(map!.groups);
   });
 
   test("a damaged table is refused: no links, no similar notes", async () => {
@@ -282,6 +315,95 @@ describe("the table of links and similar notes", () => {
     const reader = core({ keepsIndex: false });
     await reader.load();
     expect(reader.edges()).toEqual({ links: [], similar: [] });
+  });
+
+  // The similar notes of a table, read back from the file: the scores are the ones that were written.
+  const similarOnDisk = () => decodeEdges(disk.files.get("x/edges.bin")!.data, vault.paths())!.similar;
+  const scoreOf = (a: string, b: string) => similarOnDisk().find((s) => [s.a, s.b].sort().join() === [a, b].sort().join())?.score;
+
+  test("a restart writes nothing and makes no similar pass", async () => {
+    await core().update();
+    const written = writes();
+    const passes = nears;
+    await core().update();
+    expect(writes()).toBe(written);
+    expect(nears).toBe(passes);
+  });
+
+  test("an edited note that changes no link writes nothing and makes no similar pass", async () => {
+    const c = core();
+    await c.update();
+    const written = writes();
+    const passes = nears;
+    const before = similarOnDisk();
+    vault.notes.set("sport/Run.md", "a long run with rye flour and water");
+    c.noteEdited("sport/Run.md");
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(writes()).toBe(written);
+    expect(nears).toBe(passes);
+    expect(similarOnDisk()).toEqual(before);
+  });
+
+  test("a new link writes once, and the similar notes stay the ones of the map", async () => {
+    const c = core();
+    await c.update();
+    const written = writes();
+    const before = similarOnDisk();
+    links = [{ from: "sport/Run.md", to: "food/Rye.md", count: 1 }];
+    vault.notes.set("sport/Run.md", "a long run with new shoes and rye");
+    c.noteEdited("sport/Run.md");
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(writes()).toBe(written + 1);
+    expect(decodeEdges(disk.files.get("x/edges.bin")!.data, vault.paths())!.links).toEqual([{ from: "sport/Run.md", to: "food/Rye.md", count: 1 }]);
+    expect(similarOnDisk()).toEqual(before);
+  });
+
+  test("a renamed note keeps its similar notes under its new name, with the same scores", async () => {
+    const c = core();
+    await c.update();
+    const score = scoreOf("food/Bread.md", "food/Rye.md");
+    expect(score).toBeGreaterThan(0);
+    const passes = nears;
+    vault.notes.set("food/Rye bread.md", vault.notes.get("food/Rye.md")!);
+    vault.notes.delete("food/Rye.md");
+    c.noteRenamed("food/Rye.md", "food/Rye bread.md");
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(scoreOf("food/Bread.md", "food/Rye bread.md")).toBe(score);
+    expect(similarOnDisk().some((s) => s.a === "food/Rye.md" || s.b === "food/Rye.md")).toBe(false);
+    expect(nears).toBe(passes);
+  });
+
+  test("a deleted note leaves its similar pairs out", async () => {
+    const c = core();
+    await c.update();
+    expect(scoreOf("food/Bread.md", "food/Rye.md")).toBeGreaterThan(0);
+    vault.notes.delete("food/Rye.md");
+    c.noteEdited("food/Rye.md");
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(similarOnDisk().some((s) => s.a === "food/Rye.md" || s.b === "food/Rye.md")).toBe(false);
+  });
+
+  test("a new map computes the similar notes again, with the new scores", async () => {
+    const c = core();
+    await c.update();
+    const passes = nears;
+    vault.notes.set("food/Rye.md", "a long run with new shoes");
+    await c.update();
+    expect(nears).toBe(passes);
+    await c.updateMap();
+    expect(nears).toBe(passes + 1);
+    expect(scoreOf("food/Bread.md", "food/Rye.md") ?? 0).toBeCloseTo(c.index.likeness("food/Bread.md", "food/Rye.md"), 2);
+  });
+
+  test("a table that cannot be read is made again from the notes", async () => {
+    await core().update();
+    disk.put("x/edges.bin", new Uint8Array(40).fill(9).buffer);
+    const written = writes();
+    const passes = nears;
+    await core().update();
+    expect(writes()).toBe(written + 1);
+    expect(nears).toBe(passes + 1);
+    expect(similarOnDisk().length).toBeGreaterThan(0);
   });
 });
 

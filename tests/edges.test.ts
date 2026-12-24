@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { decodeEdges, encodeEdges, SIMILAR_PER_NOTE, similarOf, type GraphEdges } from "../src/index/edges";
+import { decodeEdges, encodeEdges, renameSimilar, SIMILAR_PER_NOTE, similarOf, type GraphEdges } from "../src/index/edges";
 import { DIMENSIONS, hash32 } from "../src/index/format";
 import { folderText } from "../src/text/prepare";
 import { NoteIndex } from "../src/index/note-index";
@@ -153,6 +153,24 @@ describe("the table of links and similar notes", () => {
     const view = new DataView(encodeEdges({ links: [], similar: [] }));
     expect(view.getUint32(4, true)).toBe(2);
     expect(view.getUint32(8, true)).not.toBe(0);
+  });
+});
+
+describe("similar notes after a rename", () => {
+  test("the pair takes the new name, keeps its score, and stays in order", () => {
+    expect(
+      renameSimilar(
+        [
+          { a: "b.md", b: "c.md", score: 0.5 },
+          { a: "a.md", b: "b.md", score: 0.7 },
+        ],
+        "b.md",
+        "z.md",
+      ),
+    ).toEqual([
+      { a: "c.md", b: "z.md", score: 0.5 },
+      { a: "a.md", b: "z.md", score: 0.7 },
+    ]);
   });
 });
 

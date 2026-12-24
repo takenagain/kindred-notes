@@ -37,6 +37,14 @@ export function similarOf(paths: string[], near: Neighbours): GraphEdges["simila
   return [...pairs.values()];
 }
 
+// The pairs with a note under its new name. Used between two maps, when the scores are kept and only the names move.
+export function renameSimilar(similar: GraphEdges["similar"], from: string, to: string): GraphEdges["similar"] {
+  return similar.map(({ a, b, score }) => {
+    const [x, y] = [a === from ? to : a, b === from ? to : b];
+    return x < y ? { a: x, b: y, score } : { a: y, b: x, score };
+  });
+}
+
 // The same bytes for the same edges, whatever their order. Numbers are little-endian.
 export function encodeEdges(edges: GraphEdges): ArrayBuffer {
   const links: Items = new Map();
