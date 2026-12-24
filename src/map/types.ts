@@ -11,6 +11,7 @@ export interface StoredGroup {
 export interface StoredMap {
   format: number;
   made: string; // date and time
+  unit: number; // see MapResult
   notes: [path: string, x: number, y: number, group: number, subgroup: number][];
   groups: StoredGroup[];
 }

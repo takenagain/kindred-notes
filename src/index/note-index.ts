@@ -105,9 +105,18 @@ export class NoteIndex {
     this.ranking = undefined;
   }
 
-  // The notes that can be found, with one vector each. The map is made from these.
-  listed(): { notes: NoteEntry[]; vectors: Float32Array } {
-    return this.rank();
+  // The notes that can be found, in the order of their paths.
+  listed(): NoteEntry[] {
+    return this.rank().notes;
+  }
+
+  // One vector of length 1 per accepted note, for the map.
+  vectors(accept: (path: string) => boolean, folderWeight: number): { paths: string[]; vectors: Float32Array } {
+    const r = this.rank();
+    const notes = r.notes.filter((n) => accept(n.path));
+    const vectors = new Float32Array(notes.length * DIMENSIONS);
+    notes.forEach((note, n) => vectors.set(this.withFolder(this.content(note, r), note.path, r, folderWeight), n * DIMENSIONS));
+    return { paths: notes.map((n) => n.path), vectors };
   }
 
   // Nearest first. Notes that have nothing in common with this one are left out, so there may be fewer than the limit.
@@ -184,12 +193,12 @@ export class NoteIndex {
     return v;
   }
 
-  private withFolder(content: Float32Array, path: string, r: Ranking): Float32Array {
+  private withFolder(content: Float32Array, path: string, r: Ranking, weight = FOLDER_WEIGHT): Float32Array {
     const folder = this.folders.get(folderText(path));
     if (!folder) return content;
     const f = Float32Array.from(folder, (x, i) => x / 127 - r.folderMean[i]!);
     normalise(f);
-    const v = content.map((x, i) => x + FOLDER_WEIGHT * f[i]!);
+    const v = content.map((x, i) => x + weight * f[i]!);
     normalise(v);
     return v;
   }
