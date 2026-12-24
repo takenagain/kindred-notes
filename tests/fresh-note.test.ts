@@ -43,6 +43,29 @@ test("the same text is computed once", async () => {
   expect(model.texts).toEqual(["New. water"]);
 });
 
+test("several changed notes on the screen are computed once each", async () => {
+  vault.notes.set("a/Bread.md", "a long run");
+  vault.notes.set("a/New.md", "water");
+  for (let i = 0; i < 3; i++) for (const path of ["a/Bread.md", "a/New.md"]) await fresh.entry(path);
+  expect(model.texts).toEqual(["Bread. a long run", "New. water"]);
+});
+
+test("a note that two views ask for at the same time is computed once", async () => {
+  vault.notes.set("a/New.md", "water");
+  const [a, b] = await Promise.all([fresh.entry("a/New.md"), fresh.entry("a/New.md")]);
+  expect(a).toBe(b);
+  expect(model.texts).toEqual(["New. water"]);
+});
+
+test("after a failure the next question gets an answer", async () => {
+  vault.notes.set("a/New.md", "water");
+  const embed = model.embed.bind(model);
+  model.embed = () => Promise.reject(new Error("no model"));
+  await expect(fresh.entry("a/New.md")).rejects.toThrow("no model");
+  model.embed = embed;
+  expect((await fresh.entry("a/New.md"))!.lines).toHaveLength(1);
+});
+
 test("a note that is gone has no entry", async () => {
   expect(await fresh.entry("a/Nothing.md")).toBeUndefined();
 });

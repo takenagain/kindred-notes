@@ -31,6 +31,7 @@ export class MapView extends ItemView {
   private places = new Map<string, Dot>();
   private drawn: unknown; // the map that the scene was made of
   private question = "";
+  private found: string[] | undefined; // paths of the results, undefined without a search
   private request = 0;
   private wanted: string | undefined; // note to go to once the map is there
   private frame = 0;
@@ -148,14 +149,18 @@ export class MapView extends ItemView {
     if (!this.contentEl.isShown()) return;
     const map = this.plugin.core.map();
     if (map !== this.drawn) {
+      const { scene } = this;
+      // After an edit it is still the same map, only with other notes on it: what was chosen or found stays.
+      const group = map?.groups === scene.groups ? scene.group : -1;
       this.drawn = map;
-      this.scene.dots = map?.notes.map((n) => ({ ...n, title: noteTitle(n.path) })) ?? [];
-      this.scene.groups = map?.groups ?? [];
-      this.places = new Map(this.scene.dots.map((d) => [d.path, d]));
-      this.scene.chosen = this.scene.chosen && this.places.get(this.scene.chosen.path);
-      this.scene.group = -1;
-      this.light();
+      scene.dots = map?.notes.map((n) => ({ ...n, title: noteTitle(n.path) })) ?? [];
+      scene.groups = map?.groups ?? [];
+      this.places = new Map(scene.dots.map((d) => [d.path, d]));
+      scene.chosen = scene.chosen && this.places.get(scene.chosen.path);
+      scene.near = this.dotsOf(scene.near.map((d) => d.path));
       this.listGroups();
+      this.markGroup(group);
+      this.light();
       this.markOpenNote();
     }
     this.tell();
@@ -195,6 +200,7 @@ export class MapView extends ItemView {
   private clearSearch(): void {
     this.request++;
     this.question = "";
+    this.found = undefined;
     this.search.setValue("");
     this.count.setText("");
   }
@@ -204,8 +210,13 @@ export class MapView extends ItemView {
     this.listButton.setAttribute("aria-expanded", String(open));
   }
 
-  private light(found?: Dot[]): void {
+  private dotsOf(paths: string[]): Dot[] {
+    return paths.flatMap((path) => this.places.get(path) ?? []);
+  }
+
+  private light(): void {
     const { scene } = this;
+    const found = this.found && this.dotsOf(this.found);
     if (found) scene.lit = new Set(found);
     else scene.lit = scene.group < 0 ? undefined : new Set(scene.dots.filter((d) => d.group === scene.group));
     scene.named = found?.slice(0, NAMED) ?? [];
@@ -218,14 +229,18 @@ export class MapView extends ItemView {
     this.question = question;
     const request = ++this.request;
     this.count.setText("");
-    if (!question) return this.light();
+    if (!question) {
+      this.found = undefined;
+      return this.light();
+    }
     try {
       const hits = await this.plugin.core.search(question, FOUND, (path) => this.places.has(path));
       if (request !== this.request) return;
-      const found = hits.filter((h) => h.score >= hits[0]!.score * 0.8).flatMap((h) => this.places.get(h.path) ?? []);
+      this.found = hits.filter((h) => h.score >= hits[0]!.score * 0.8).map((h) => h.path);
+      const found = this.dotsOf(this.found);
       this.choose(undefined);
       this.markGroup(-1);
-      this.light(found);
+      this.light();
       this.count.setText(plural(found.length, "note", "notes"));
       const { left, top, right, bottom } = this.camera.visible();
       if (found.some((d) => d.x < left || d.x > right || d.y < top || d.y > bottom)) this.glideTo(areaOf(found));
