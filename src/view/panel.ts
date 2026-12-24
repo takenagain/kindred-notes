@@ -100,7 +100,13 @@ export class RelatedView extends ItemView implements HoverParent {
 
     const edited = debounce(() => void this.update(), EDITING_MS, true);
     this.registerEvent(app.workspace.on("file-open", () => this.follow()));
-    this.registerEvent(app.workspace.on("layout-change", () => this.catchUp()));
+    this.registerEvent(
+      app.workspace.on("layout-change", () => {
+        // Closing the last note while the search field has the focus fires no file-open, so the layout change is the signal.
+        this.followIfChanged();
+        this.catchUp();
+      }),
+    );
     this.registerEvent(
       app.vault.on("modify", (file) => {
         if (file.path === this.path) edited();
@@ -134,8 +140,7 @@ export class RelatedView extends ItemView implements HoverParent {
     if (!this.list) return;
     const { app } = this.plugin;
     if (this.pinned && !app.vault.getFileByPath(this.pinned)) this.pinned = undefined;
-    const file = this.pinned ? app.vault.getFileByPath(this.pinned) : app.workspace.getActiveFile();
-    const path = file?.extension === "md" ? file.path : undefined;
+    const path = this.shownPath();
     setIcon(this.head.pin, this.pinned ? "pin-off" : "pin");
     this.head.pin.toggleClass("is-active", this.pinned !== undefined);
     setTooltip(this.head.pin, this.pinned ? "Follow the open note again" : "Stay on this note");
@@ -146,6 +151,18 @@ export class RelatedView extends ItemView implements HoverParent {
     this.head.title.setText(path ? noteTitle(path) : "");
     this.head.folder.setText(path ? folderOf(path) : "");
     void this.update();
+  }
+
+  // The note that the panel shows now: the pinned one, or else the open one. Undefined for a note that is not Markdown.
+  private shownPath(): string | undefined {
+    const { app } = this.plugin;
+    const file = this.pinned ? app.vault.getFileByPath(this.pinned) : app.workspace.getActiveFile();
+    return file?.extension === "md" ? file.path : undefined;
+  }
+
+  // Runs on every layout change, so it calls follow only when the open note is not the one the panel shows.
+  private followIfChanged(): void {
+    if (this.shownPath() !== this.path) this.follow();
   }
 
   private togglePin(): void {
