@@ -1,0 +1,128 @@
+import type { App } from "obsidian";
+import { describe, expect, test, vi } from "vitest";
+import { corePlugin, coreOn, loadCoreOptions, makeCoreView, offersGraph, type CorePlugin } from "../src/view/core-graph";
+import { arrowMode, storedMode } from "../src/view/mode-switch";
+
+// A stand-in for the app with Obsidian's internal graph plugin. Only what core-graph.ts reads is here.
+function fakeApp(graph: Partial<CorePlugin> | null): App {
+  return {
+    internalPlugins: { getPluginById: (id: string) => (id === "graph" ? graph : null) },
+  } as unknown as App;
+}
+
+function corePluginWith(extra: Partial<CorePlugin> = {}): CorePlugin {
+  return {
+    enabled: false,
+    instance: { options: undefined },
+    views: { graph: () => ({ id: "core-graph" }), localgraph: () => ({ id: "core-local" }) },
+    loadData: async () => ({ filters: { search: "x" } }),
+    ...extra,
+  };
+}
+
+describe("the mode that opens first", () => {
+  test("links when nothing is stored, and for any text that is not topics", () => {
+    expect(storedMode(null)).toBe("links");
+    expect(storedMode("")).toBe("links");
+    expect(storedMode("links")).toBe("links");
+    expect(storedMode("<script>")).toBe("links");
+  });
+
+  test("topics when topics was used last", () => {
+    expect(storedMode("topics")).toBe("topics");
+  });
+});
+
+describe("arrow keys on the switch", () => {
+  test("an arrow takes the other mode", () => {
+    expect(arrowMode("links", "ArrowRight")).toBe("topics");
+    expect(arrowMode("topics", "ArrowLeft")).toBe("links");
+    expect(arrowMode("links", "ArrowDown")).toBe("topics");
+  });
+
+  test("other keys choose nothing", () => {
+    expect(arrowMode("links", "Enter")).toBeUndefined();
+    expect(arrowMode("links", "g")).toBeUndefined();
+    expect(arrowMode("topics", " ")).toBeUndefined();
+  });
+});
+
+describe("Obsidian's graph plugin", () => {
+  test("is missing when the app has no internal plugins", () => {
+    expect(corePlugin({} as App)).toBeUndefined();
+    expect(coreOn({} as App)).toBe(false);
+    expect(offersGraph({} as App)).toBe(false);
+  });
+
+  test("is off unless it is enabled", () => {
+    expect(coreOn(fakeApp(corePluginWith({ enabled: true })))).toBe(true);
+    expect(coreOn(fakeApp(corePluginWith()))).toBe(false);
+  });
+
+  test("is not offered to other plugins when one of its views is gone", () => {
+    expect(offersGraph(fakeApp(corePluginWith()))).toBe(true);
+    expect(offersGraph(fakeApp(corePluginWith({ views: { graph: () => ({}) } })))).toBe(false);
+    expect(offersGraph(fakeApp(null))).toBe(false);
+  });
+});
+
+describe("the options of the core graph", () => {
+  test("are read when the core plugin is off and they were never read", async () => {
+    const plugin = corePluginWith();
+    await loadCoreOptions(fakeApp(plugin), false);
+    expect(plugin.instance!.options).toEqual({ filters: { search: "x" } });
+  });
+
+  test("are not read again on a normal start when they are there", async () => {
+    const loadData = vi.fn(async () => ({ fresh: true }));
+    const plugin = corePluginWith({ instance: { options: { kept: true } }, loadData });
+    await loadCoreOptions(fakeApp(plugin), false);
+    expect(loadData).not.toHaveBeenCalled();
+    expect(plugin.instance!.options).toEqual({ kept: true });
+  });
+
+  test("are read again when the page is opened, because sync may have brought a newer file", async () => {
+    const plugin = corePluginWith({ instance: { options: { old: true } }, loadData: async () => ({ fresh: true }) });
+    await loadCoreOptions(fakeApp(plugin), true);
+    expect(plugin.instance!.options).toEqual({ fresh: true });
+  });
+
+  test("are left to the core plugin while it is on", async () => {
+    const loadData = vi.fn(async () => ({ fresh: true }));
+    const plugin = corePluginWith({ enabled: true, instance: { options: { core: true } }, loadData });
+    await loadCoreOptions(fakeApp(plugin), true);
+    expect(loadData).not.toHaveBeenCalled();
+  });
+
+  test("a file that cannot be read leaves what there is, and does not throw", async () => {
+    const plugin = corePluginWith({ instance: { options: { old: true } }, loadData: async () => Promise.reject(new Error("gone")) });
+    await expect(loadCoreOptions(fakeApp(plugin), true)).resolves.toBeUndefined();
+    expect(plugin.instance!.options).toEqual({ old: true });
+  });
+});
+
+describe("a view of the core graph", () => {
+  test("is made by Obsidian and gets our type and title", () => {
+    const view = makeCoreView(fakeApp(corePluginWith()), "graph", {} as never, "kindred-links", "Graph") as unknown as {
+      getViewType(): string;
+      getDisplayText(): string;
+    };
+    expect(view.getViewType()).toBe("kindred-links");
+    expect(view.getDisplayText()).toBe("Graph");
+  });
+
+  test("is not made when Obsidian does not offer it", () => {
+    expect(makeCoreView(fakeApp(null), "localgraph", {} as never, "kindred-local-links", "Local graph")).toBeUndefined();
+  });
+
+  test("is not made when Obsidian's creator throws", () => {
+    const plugin = corePluginWith({
+      views: {
+        graph: () => {
+          throw new Error("no options");
+        },
+      },
+    });
+    expect(makeCoreView(fakeApp(plugin), "graph", {} as never, "kindred-links", "Graph")).toBeUndefined();
+  });
+});
