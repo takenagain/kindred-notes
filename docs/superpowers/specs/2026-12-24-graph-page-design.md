@@ -61,7 +61,9 @@ What is on the page:
 - Pointing at a note: its lines and their other ends stay, everything else steps back. Links that go out, links that
   come in and similar notes have different looks (colour and dash), explained by a small legend in the options. The
   neighbours show their titles, at most 12. After the usual delay Obsidian shows the preview of the page.
-- Click: opens the note (Cmd or middle button: in a new tab). Right click: Obsidian's file menu plus "Show surroundings".
+- Click: opens the note in the same tab, as Obsidian's own graph does (Cmd or middle button: in a new tab). The back arrow
+  returns to the page as it was left: its place and zoom, the surroundings and the question of the search. Right click:
+  Obsidian's file menu plus "Show surroundings".
 - Finger: a tap selects the note and shows the card with "Open" and "Surroundings"; a long press opens the menu.
 - Surroundings (what Obsidian calls the local graph, here for links and meaning): only the notes within 1, 2 or 3 steps
   over the visible kinds of lines, with switches for incoming and outgoing links. A chip names the note and ends it;
@@ -97,6 +99,7 @@ u32 number of notes with similars  per note, sorted by hash:  u32 hash32(path), 
   changed.
 - Written after every task that changes the links or the map. Saving a note that changes no link writes nothing and
   makes no comparison; a new link writes once, with the similar part unchanged.
+- A note that is renamed while Obsidian is closed gets its similar lines back with the next map (its links are right at once).
 - Paths are not stored, only their hash; the reader finds the paths among the files of the vault. Two paths with the same
   hash (chance 0.1 % for this vault) are both left out.
 - Obsidian must have finished resolving links first, otherwise an incomplete table would be written. The wait lasts at
