@@ -1,0 +1,178 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { Core } from "../src/core";
+import { buildMap } from "../src/map/build";
+import type { MapInput } from "../src/map/build";
+import { finderFor } from "../src/mcp/finder";
+import { FakeDisk, FakeModel, FakeVault } from "./fake-vault";
+
+let vault: FakeVault;
+let disk: FakeDisk;
+let model: FakeModel;
+const cores: Core[] = [];
+
+function core(options: { keepsIndex?: boolean } = {}): Core {
+  const engine = {
+    embed: (texts: string[]) => model.embed(texts),
+    question: (text: string) => model.question(text),
+    map: async (input: MapInput) => buildMap(input),
+  };
+  const made = new Core({ files: disk, folder: "x", vault, engine, keepsIndex: () => options.keepsIndex ?? true, onMap: (path) => !path.startsWith("recipes/"), pause: () => Promise.resolve() });
+  cores.push(made);
+  return made;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vault = new FakeVault();
+  disk = new FakeDisk();
+  model = new FakeModel();
+  vault.notes.set("food/Bread.md", "# Dough\nflour and water\n\n# Oven\n" + "hot stone and steam ".repeat(20));
+  vault.notes.set("food/Rye.md", "rye flour and water");
+  vault.notes.set("sport/Run.md", "a long run with new shoes");
+  vault.notes.set("recipes/Pie.md", "flour and butter");
+});
+afterEach(() => {
+  cores.splice(0).forEach((c) => c.close());
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("on the computer that keeps the index", () => {
+  test("update computes all notes, makes the map and says what it is doing", async () => {
+    const c = core();
+    const seen = new Set<string>();
+    c.progress.on(() => seen.add(c.status.work));
+    const changed = vi.fn();
+    c.changed.on(changed);
+    await c.update();
+    expect(c.index.size).toBe(4);
+    expect([...seen]).toEqual(expect.arrayContaining(["reading", "computing", "map", "none"]));
+    expect(c.status).toMatchObject({ work: "none", problem: "" });
+    expect(changed).toHaveBeenCalled();
+    expect(c.map()!.notes.map((n) => n.path).sort()).toEqual(["food/Bread.md", "food/Rye.md", "sport/Run.md"]);
+    expect(c.colourOf("food/Bread.md")).toBeTypeOf("number");
+    expect(c.colourOf("recipes/Pie.md")).toBeUndefined();
+  });
+
+  test("an edited note is taken up once it has been left alone for half a minute", async () => {
+    const c = core();
+    await c.update();
+    model.texts = [];
+    vault.notes.set("sport/Run.md", "rye flour");
+    c.noteEdited("sport/Run.md");
+    await vi.advanceTimersByTimeAsync(20_000);
+    c.noteEdited("sport/Run.md");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(model.texts).toEqual([]);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(model.texts).toEqual(["Run. rye flour"]);
+    expect(c.index.related("sport/Run.md", 1)[0]!.path).toBe("food/Rye.md");
+  });
+
+  test("a renamed note keeps its vectors, a deleted one goes", async () => {
+    const c = core();
+    await c.update();
+    model.texts = [];
+    vault.notes.set("sport/Race.md", vault.notes.get("sport/Run.md")!);
+    vault.notes.delete("sport/Run.md");
+    vault.notes.delete("recipes/Pie.md");
+    c.noteEdited("sport/Run.md");
+    c.noteRenamed("sport/Run.md", "sport/Race.md");
+    c.noteEdited("recipes/Pie.md");
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(c.index.get("sport/Race.md")).toBeDefined();
+    expect(c.index.get("sport/Run.md")).toBeUndefined();
+    expect(c.index.get("recipes/Pie.md")).toBeUndefined();
+    expect(model.texts).toEqual(["Race. a long run with new shoes"]);
+  });
+
+  test("a failure is reported, and the next attempt works", async () => {
+    const c = core();
+    model.error = "the model file is missing";
+    await c.update();
+    expect(c.status).toMatchObject({ work: "none", problem: "the model file is missing" });
+    model.error = undefined;
+    await c.update();
+    expect(c.status.problem).toBe("");
+    expect(c.index.size).toBe(4);
+  });
+
+  test("nothing happens after closing", async () => {
+    const c = core();
+    await c.update();
+    model.texts = [];
+    vault.notes.set("food/Rye.md", "something else");
+    c.noteEdited("food/Rye.md");
+    c.close();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(model.texts).toEqual([]);
+  });
+});
+
+describe("on a device that only reads", () => {
+  test("it never writes, and sees what the computer wrote", async () => {
+    const reader = core({ keepsIndex: false });
+    await reader.update();
+    expect(reader.index.size).toBe(0);
+    await core().update();
+    disk.writes = [];
+    const changed = vi.fn();
+    reader.changed.on(changed);
+    await reader.refresh();
+    expect(reader.index.size).toBe(4);
+    expect(changed).toHaveBeenCalledTimes(1);
+    await reader.refresh();
+    expect(changed).toHaveBeenCalledTimes(1);
+    reader.noteEdited("food/Rye.md");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(disk.writes).toEqual([]);
+  });
+
+  test("a note that was edited there: first the stored answer, then the right one", async () => {
+    await core().update();
+    const reader = core({ keepsIndex: false });
+    vault.notes.set("sport/Run.md", "rye flour and water");
+    const answers: string[][] = [];
+    await reader.related("sport/Run.md", 3, (hits) => answers.push(hits.map((h) => h.path)));
+    expect(answers).toHaveLength(2);
+    expect(answers[1]![0]).toBe("food/Rye.md");
+    answers.length = 0;
+    await reader.related("food/Rye.md", 3, (hits) => answers.push(hits.map((h) => h.path)));
+    expect(answers).toHaveLength(1);
+  });
+});
+
+describe("questions", () => {
+  test("search by meaning, nothing for an empty field", async () => {
+    const c = core();
+    await c.update();
+    expect((await c.search("rye flour", 2)).map((h) => h.path)[0]).toBe("food/Rye.md");
+    expect(await c.search("  ", 2)).toEqual([]);
+    expect((await c.search("flour", 5, (p) => p.startsWith("recipes/"))).map((h) => h.path)).toEqual(["recipes/Pie.md"]);
+  });
+
+  test("the passage that matched, with its heading and line", async () => {
+    const c = core();
+    await c.update();
+    const [hit] = await c.search("steam oven stone", 1);
+    expect(hit!.path).toBe("food/Bread.md");
+    const passage = await c.passage(hit!);
+    expect(passage!.text).toContain("hot stone and steam");
+    vault.notes.delete("food/Bread.md");
+    expect(await c.passage(hit!)).toBeUndefined();
+  });
+
+  test("agents get title, heading, line and text", async () => {
+    const shoes = "marathon shoes, light and fast, worn in over many weeks before race day so that nothing hurts";
+    vault.notes.set("sport/Plan.md", `intro ${"word ".repeat(80)}\n\n## Shoes\n${shoes}`);
+    const c = core();
+    await c.update();
+    const finder = finderFor(c);
+    const [found] = await finder.search("marathon shoes", 1, () => true);
+    expect(found).toMatchObject({ path: "sport/Plan.md", title: "Plan", heading: "Shoes", line: 3, excerpt: shoes });
+    const related = await finder.related("food/Rye.md", 5, (p) => p !== "food/Bread.md");
+    expect(related.map((r) => r.path)).not.toContain("food/Bread.md");
+    expect(related[0]!.score).toBeGreaterThan(0);
+  });
+});

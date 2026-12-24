@@ -1,0 +1,216 @@
+// Everything behind the views: the index, the open note, search and the map. Does not know Obsidian.
+import type { NoteSource } from "./index/indexer";
+import { FreshNote } from "./index/fresh-note";
+import { hash32 } from "./index/format";
+import { Indexer } from "./index/indexer";
+import { NoteIndex, type Hit } from "./index/note-index";
+import { IndexStore, type Files } from "./index/store";
+import type { Engine } from "./engine/engine";
+import { MapMaker, type CurrentMap, type MapNote } from "./map/map-maker";
+import { readLines, splitSections, type Section } from "./text/prepare";
+
+export interface Host {
+  files: Files;
+  folder: string; // where the index is
+  vault: NoteSource;
+  engine: Pick<Engine, "embed" | "question" | "map">;
+  keepsIndex(): boolean; // one computer does, all other devices read
+  onMap(path: string): boolean;
+  pause(): Promise<void>;
+}
+
+export interface Status {
+  work: "none" | "reading" | "computing" | "map";
+  done: number;
+  total: number;
+  problem: string; // why the last work failed
+}
+
+class Signal {
+  private readonly listeners = new Set<() => void>();
+
+  // Returns a function that ends it.
+  on(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  emit(): void {
+    for (const listener of [...this.listeners]) listener();
+  }
+}
+
+const QUIET_MS = 30_000; // an edited note is computed when it has been left alone for this long
+const SHOW_EVERY_MS = 5_000; // during the first run, the views get the notes that are done so far
+
+export class Core {
+  readonly index = new NoteIndex();
+  readonly changed = new Signal(); // other notes or another map
+  readonly progress = new Signal(); // another status
+  status: Status = { work: "none", done: 0, total: 0, problem: "" };
+
+  private readonly store: IndexStore;
+  private readonly indexer: Indexer;
+  private readonly maps: MapMaker;
+  private readonly fresh: FreshNote;
+  private readonly edited = new Map<string, number>(); // path and time of the last edit
+  private renamed: [from: string, to: string][] = [];
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private loading: Promise<void> | undefined;
+  private drawn: { map: CurrentMap | undefined; places: Map<string, MapNote> } | undefined;
+  private closed = false;
+
+  constructor(private readonly host: Host) {
+    const { files, folder, vault, engine, pause } = host;
+    const { index } = this;
+    this.store = new IndexStore(files, folder, index);
+    this.indexer = new Indexer({ index, store: this.store, model: engine, vault, pause });
+    this.maps = new MapMaker({ index, store: this.store, vault, engine, pause, includes: (path) => host.onMap(path) });
+    this.fresh = new FreshNote({ index, store: this.store, model: engine, vault });
+    this.changed.on(() => (this.drawn = undefined));
+    let shown = 0;
+    this.indexer.onProgress = ({ state, done, total }) => {
+      if (state === "idle") return;
+      this.say({ work: state, done, total });
+      if (state === "computing" && Date.now() - shown > SHOW_EVERY_MS) {
+        shown = Date.now();
+        this.changed.emit();
+      }
+    };
+  }
+
+  // Reads the index. Only the first call does it.
+  load(): Promise<void> {
+    return (this.loading ??= this.refresh());
+  }
+
+  // Reads what another device wrote since the last time.
+  async refresh(): Promise<void> {
+    if ((await this.store.refresh()) && !this.closed) this.changed.emit();
+  }
+
+  // Compares all notes with the index, computes what is missing, and makes the map when it is out of date.
+  async update(): Promise<void> {
+    await this.load();
+    await this.work(async () => {
+      await this.indexer.scan();
+      if (this.maps.isOld()) await this.makeMap();
+    });
+  }
+
+  async updateMap(): Promise<void> {
+    await this.load();
+    await this.work(() => this.makeMap());
+  }
+
+  // Also for new and deleted notes.
+  noteEdited(path: string): void {
+    if (this.closed || !this.host.keepsIndex()) return;
+    this.edited.set(path, Date.now());
+    this.wait(QUIET_MS);
+  }
+
+  noteRenamed(from: string, to: string): void {
+    if (this.closed || !this.host.keepsIndex()) return;
+    this.renamed.push([from, to]);
+    if (this.edited.delete(from)) this.edited.set(to, Date.now());
+    this.wait(QUIET_MS);
+  }
+
+  // Related notes, nearest first. "show" gets the stored answer at once, and a second one if the note was edited since.
+  async related(path: string, limit: number, show: (hits: Hit[]) => void): Promise<void> {
+    await this.load();
+    const stored = this.index.get(path);
+    if (stored) show(this.index.relatedTo(stored, limit));
+    const entry = await this.fresh.entry(path);
+    if (entry && entry !== stored) show(this.index.relatedTo(entry, limit));
+    else if (!stored) show([]);
+  }
+
+  async search(text: string, limit: number, accept?: (path: string) => boolean): Promise<Hit[]> {
+    await this.load();
+    const question = text.trim();
+    return question ? this.index.search(await this.host.engine.question(question), question, limit, accept) : [];
+  }
+
+  // The text that a hit is about. Undefined for a note without text, or one that is gone.
+  async passage(hit: Hit): Promise<Section | undefined> {
+    const text = await this.host.vault.read(hit.path).catch(() => "");
+    const sections = splitSections(readLines(text).lines, (key) => this.store.repeated.has(hash32(key)));
+    return sections.find((s) => s.line === hit.line) ?? sections[hit.section];
+  }
+
+  map(): CurrentMap | undefined {
+    return this.draw().map;
+  }
+
+  // Place in the palette, undefined for a note that is not on the map.
+  colourOf(path: string): number | undefined {
+    const { map, places } = this.draw();
+    const note = places.get(path);
+    return note && map!.groups[note.group]?.colour;
+  }
+
+  get madeOn(): Date | undefined {
+    return this.store.map && new Date(this.store.map.made);
+  }
+
+  close(): void {
+    this.closed = true;
+    clearTimeout(this.timer);
+  }
+
+  private draw(): NonNullable<Core["drawn"]> {
+    if (!this.drawn) {
+      const map = this.maps.current();
+      this.drawn = { map, places: new Map(map?.notes.map((n) => [n.path, n])) };
+    }
+    return this.drawn;
+  }
+
+  private wait(ms: number): void {
+    if (this.timer !== undefined) return;
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.takeEdits();
+    }, ms);
+  }
+
+  private async takeEdits(): Promise<void> {
+    const now = Date.now();
+    const quiet = [...this.edited].filter(([, time]) => now - time >= QUIET_MS).map(([path]) => path);
+    const renamed = this.renamed;
+    this.renamed = [];
+    quiet.forEach((path) => this.edited.delete(path));
+    if (this.edited.size > 0) this.wait(QUIET_MS - (now - Math.min(...this.edited.values())));
+    if (quiet.length === 0 && renamed.length === 0) return;
+    await this.work(async () => {
+      await this.indexer.apply(quiet, renamed);
+      if (this.maps.isOld()) await this.makeMap();
+    });
+  }
+
+  private async makeMap(): Promise<void> {
+    this.say({ work: "map", done: 0, total: 0 });
+    await this.maps.build();
+  }
+
+  private async work(task: () => Promise<void>): Promise<void> {
+    if (this.closed || !this.host.keepsIndex()) return;
+    let problem = "";
+    try {
+      await task();
+    } catch (e) {
+      if (this.closed) return;
+      problem = e instanceof Error ? e.message : String(e);
+      console.error("Kindred Notes:", e);
+    }
+    this.say({ work: "none", done: 0, total: 0, problem });
+    this.changed.emit();
+  }
+
+  private say(status: Partial<Status>): void {
+    this.status = { ...this.status, ...status };
+    this.progress.emit();
+  }
+}
