@@ -72,6 +72,15 @@ describe("the pool", () => {
     expect(FakeWorker.all[0]!.seen.map((m) => m.type)).toEqual(["load", "question", "embed"]);
   });
 
+  test("the nearest notes are computed without loading the model", async () => {
+    const e = engine(1);
+    const answer = e.near(new Float32Array(256), 1);
+    await vi.advanceTimersByTimeAsync(100);
+    await answer;
+    expect(loads).toBe(0);
+    expect(FakeWorker.all[0]!.seen.map((m) => m.type)).toEqual(["near"]);
+  });
+
   test("a worker that cannot start is an error, not silence", async () => {
     const e = new Engine({
       createWorker: () => {

@@ -1,5 +1,6 @@
 // Hands work to web workers that hold the model. A worker starts when there is work and ends when it has been idle.
 import type { MapInput, MapResult } from "../map/build";
+import type { Neighbours } from "../map/neighbours";
 
 export interface WorkerLike {
   onmessage: ((event: { data: unknown }) => void) | null;
@@ -13,7 +14,8 @@ export type Request =
   | { type: "load"; file: ArrayBuffer; graphics: boolean }
   | { type: "embed"; texts: string[]; asQuestions: boolean; graphics: boolean }
   | { type: "question"; text: string }
-  | { type: "map"; input: MapInput };
+  | { type: "map"; input: MapInput }
+  | { type: "near"; vectors: Float32Array; count: number }; // the nearest notes of each, no model needed
 
 interface Job {
   request: Request;
@@ -64,6 +66,10 @@ export class Engine {
 
   map(input: MapInput): Promise<MapResult> {
     return this.add({ type: "map", input }, false);
+  }
+
+  near(vectors: Float32Array, count: number): Promise<Neighbours> {
+    return this.add({ type: "near", vectors, count }, false);
   }
 
   close(): void {
@@ -146,7 +152,8 @@ export class Engine {
     try {
       if (member.graphics && jobs[0]!.request.type === "embed") await this.runOnGraphics(member, jobs);
       else {
-        if (!member.loaded && jobs[0]!.request.type !== "map") await this.load(member, false);
+        const { type } = jobs[0]!.request;
+        if (!member.loaded && type !== "map" && type !== "near") await this.load(member, false);
         jobs[0]!.resolve((await this.send(member, jobs[0]!.request)) as never);
       }
     } catch (e) {

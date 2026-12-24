@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { decodeEdges, encodeEdges, similarOf, type GraphEdges } from "../src/index/edges";
-import { hash32 } from "../src/index/format";
+import { decodeEdges, encodeEdges, SIMILAR_PER_NOTE, similarOf, type GraphEdges } from "../src/index/edges";
+import { DIMENSIONS, hash32 } from "../src/index/format";
+import { folderText } from "../src/text/prepare";
+import { NoteIndex } from "../src/index/note-index";
+import { neighbours } from "../src/map/neighbours";
+import { entry, toBytes } from "./fixtures";
 
 // Deterministic random numbers, so that a failing case can be run again.
 function random(seed: number): () => number {
@@ -152,3 +156,49 @@ describe("similar notes from the nearest neighbours", () => {
     ]);
   });
 });
+
+describe("the scores in the table are the scores of the panel", () => {
+  test("nearest notes and their scores are those that relatedTo gives, for every note on the map", () => {
+    const next = random(21);
+    const vector = (): Float32Array => {
+      const v = Float32Array.from({ length: DIMENSIONS }, () => next() - 0.5);
+      const length = Math.hypot(...v);
+      return v.map((x) => x / length);
+    };
+    const folders = ["Food", "Travel", "Work"];
+    const index = new NoteIndex();
+    const paths: string[] = [];
+    for (let n = 0; n < 60; n++) {
+      const path = `${folders[n % 3]}/Note ${n}.md`;
+      paths.push(path);
+      // Some notes share a topic, so that they are close to each other.
+      const base = n % 5 === 0 ? vector() : null;
+      const sections = Array.from({ length: 1 + (n % 3) }, () => (base ? mix(base, vector()) : vector()));
+      index.set(entry(path, sections));
+    }
+    for (const folder of folders) index.folders.set(folderText(`${folder}/x.md`), toBytes(vector()));
+    index.changed();
+    const accept = (path: string): boolean => !path.endsWith("Note 7.md");
+
+    const { paths: listed, vectors } = index.comparable(accept);
+    const near = neighbours(vectors, listed.length, SIMILAR_PER_NOTE);
+    listed.forEach((path, i) => {
+      const hits = index.relatedTo(index.get(path)!, SIMILAR_PER_NOTE, accept);
+      const row: [string, number][] = [];
+      for (let n = 0; n < near.k; n++) {
+        const j = near.index[i * near.k + n]!;
+        if (j >= 0 && near.similarity[i * near.k + n]! > 0) row.push([listed[j]!, near.similarity[i * near.k + n]!]);
+      }
+      expect(row.map(([p]) => p)).toEqual(hits.map((h) => h.path));
+      row.forEach(([, s], k) => expect(s).toBeCloseTo(hits[k]!.score, 5));
+    });
+    expect(similarOf(listed, near).length).toBeGreaterThan(0);
+  });
+});
+
+// A mix of two vectors, of length 1.
+function mix(a: Float32Array, b: Float32Array): Float32Array {
+  const v = a.map((x, i) => x + b[i]!);
+  const length = Math.hypot(...v);
+  return v.map((x) => x / length);
+}
