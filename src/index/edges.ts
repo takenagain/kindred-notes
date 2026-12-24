@@ -11,7 +11,8 @@ export interface GraphEdges {
 export const SIMILAR_PER_NOTE = 12; // nearest notes of every note on the map
 
 const MAGIC = "KNED";
-const FORMAT = 1; // raise it when the bytes change
+const FORMAT = 2; // raise it when the bytes change
+const BODY = 12; // after magic, format and checksum; the checksum is of the body only
 const MOST_LINKS = 0xffff; // per note, the count is stored in 16 bits
 const MOST_SIMILAR = 255; // per note, the count is stored in 8 bits
 
@@ -57,14 +58,13 @@ export function encodeEdges(edges: GraphEdges): ArrayBuffer {
   const linkRows = rowsOf(links, (count) => count, MOST_LINKS);
   const similarRows = rowsOf(similar, (score) => Math.round(Math.max(0, Math.min(1, score)) * 255), MOST_SIMILAR);
 
-  const size = 8 + 4 + linkRows.reduce((sum, r) => sum + 6 + r.items.length * 5, 0) + 4 + similarRows.reduce((sum, r) => sum + 5 + r.items.length * 5, 0);
+  const size = BODY + 4 + linkRows.reduce((sum, r) => sum + 6 + r.items.length * 5, 0) + 4 + similarRows.reduce((sum, r) => sum + 5 + r.items.length * 5, 0);
   const file = new ArrayBuffer(size);
   const view = new DataView(file);
   const bytes = new Uint8Array(file);
   for (let i = 0; i < MAGIC.length; i++) bytes[i] = MAGIC.charCodeAt(i);
-  let at = 4;
-  view.setUint32(at, FORMAT, true);
-  at += 4;
+  view.setUint32(4, FORMAT, true);
+  let at = BODY;
   view.setUint32(at, linkRows.length, true);
   at += 4;
   for (const row of linkRows) {
@@ -89,7 +89,15 @@ export function encodeEdges(edges: GraphEdges): ArrayBuffer {
       at += 5;
     }
   }
+  view.setUint32(8, checksum(bytes.subarray(BODY)), true);
   return file;
+}
+
+// A flipped byte in the body must not be read as other links. The same hash as for the paths, over the bytes as characters.
+function checksum(bytes: Uint8Array): number {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return hash32(text);
 }
 
 // null for a file that is damaged or of another version. The paths are the notes of the vault now.
@@ -97,8 +105,9 @@ export function decodeEdges(file: ArrayBuffer, paths: Iterable<string>): GraphEd
   const names = namesByHash(paths);
   const view = new DataView(file);
   const bytes = new Uint8Array(file);
-  if (file.byteLength < 12 || String.fromCharCode(...bytes.subarray(0, 4)) !== MAGIC || view.getUint32(4, true) !== FORMAT) return null;
-  let at = 8;
+  if (file.byteLength < BODY || String.fromCharCode(...bytes.subarray(0, 4)) !== MAGIC || view.getUint32(4, true) !== FORMAT) return null;
+  if (view.getUint32(8, true) !== checksum(bytes.subarray(BODY))) return null;
+  let at = BODY;
   const take = (n: number): number => {
     if (at + n > file.byteLength) throw new RangeError("The edges file is too short.");
     at += n;
