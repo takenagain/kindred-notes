@@ -1,5 +1,7 @@
 // Runs in a web worker. Holds the model and does everything that takes time.
+import { SIMILAR_PER_NOTE } from "../index/edges";
 import { buildMap } from "../map/build";
+import { neighbours } from "../map/neighbours";
 import type { Request } from "./engine";
 import { Encoder } from "./encoder";
 import { GpuEncoder } from "./gpu";
@@ -35,6 +37,7 @@ async function answer(request: Request): Promise<unknown> {
     return request.graphics && (await startGraphics(request.file));
   }
   if (request.type === "map") return buildMap(request.input);
+  if (request.type === "near") return neighbours(request.vectors, request.count, SIMILAR_PER_NOTE);
   if (!encoder) throw new Error("The model is not loaded.");
   if (request.type === "question") return encoder.embed(encoder.asQuestion(request.text)).slice();
   const texts = request.asQuestions ? request.texts.map((text) => encoder!.asQuestion(text)) : request.texts;

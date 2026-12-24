@@ -120,6 +120,11 @@ export class NoteIndex {
     return { paths: notes.map((n) => n.path), vectors };
   }
 
+  // The vectors that relatedTo compares, for the table of similar notes: the same numbers, so the same scores.
+  comparable(accept: (path: string) => boolean): { paths: string[]; vectors: Float32Array } {
+    return this.vectors(accept, FOLDER_WEIGHT);
+  }
+
   // Nearest first. Notes that have nothing in common with this one are left out, so there may be fewer than the limit.
   related(path: string, limit: number): Hit[] {
     const entry = this.entries.get(path);

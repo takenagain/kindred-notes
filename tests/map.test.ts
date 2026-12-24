@@ -109,6 +109,31 @@ describe("layout", () => {
     expect(across / c).toBeGreaterThan((within / w) * 2);
   });
 
+  test("a link adds 1 to the weight of its pair, also for notes that are not near each other", () => {
+    const { vectors } = clusters([10, 10]);
+    const near = neighbours(vectors, 20, 5);
+    const plain = linksFrom(near, 20);
+    const weight = (links: ReturnType<typeof linksFrom>, a: number, b: number) => {
+      const l = [...links.a.keys()].find((k) => links.a[k] === a && links.b[k] === b);
+      return l === undefined ? 0 : links.weight[l]!;
+    };
+    const withLink = linksFrom(near, 20, [[0, 15]]);
+    expect(weight(plain, 0, 15)).toBe(0);
+    expect(weight(withLink, 0, 15)).toBeCloseTo(1, 6);
+    expect(weight(withLink, 0, 1)).toBeCloseTo(weight(plain, 0, 1), 6);
+  });
+
+  test("linked notes from different clusters lie nearer to each other", () => {
+    const { vectors, truth } = clusters([50, 50, 50]);
+    const pairs: [number, number][] = Array.from({ length: 40 }, (_, i) => [i, 50 + ((i * 7) % 100)] as [number, number]).filter(([a, b]) => truth[a] !== truth[b]);
+    const distances = (links: [number, number][]): number[] => {
+      const map = buildMap({ count: 150, vectors, positions: null, unit: 0, links });
+      return pairs.map(([a, b]) => Math.hypot(map.positions[a * 2]! - map.positions[b * 2]!, map.positions[a * 2 + 1]! - map.positions[b * 2 + 1]!));
+    };
+    const median = (x: number[]): number => [...x].sort((p, q) => p - q)[Math.floor(x.length / 2)]!;
+    expect(median(distances(pairs))).toBeLessThan(median(distances([])) * 0.7);
+  });
+
   test("the same input gives the same picture", () => {
     const { vectors } = clusters([20, 20]);
     const links = linksFrom(neighbours(vectors, 40, 5), 40);
@@ -122,7 +147,7 @@ describe("the whole map", () => {
   const { vectors, truth } = clusters([120, 80, 60, 40]);
 
   test("positions, groups and smaller groups for every note", () => {
-    const map = buildMap({ count: 300, vectors, positions: null, unit: 0 });
+    const map = buildMap({ count: 300, vectors, positions: null, unit: 0, links: [] });
     expect(agreement(map.groups, truth)).toBeGreaterThan(0.9);
     expect(map.positions).toHaveLength(600);
     expect(Math.min(...map.positions)).toBeGreaterThanOrEqual(0);
@@ -136,11 +161,11 @@ describe("the whole map", () => {
   });
 
   test("starting from the old picture, notes stay where they were", () => {
-    const first = buildMap({ count: 300, vectors, positions: null, unit: 0 });
+    const first = buildMap({ count: 300, vectors, positions: null, unit: 0, links: [] });
     const old = Float32Array.from(first.positions);
     old[10] = NaN;
     old[11] = NaN; // a new note
-    const second = buildMap({ count: 300, vectors, positions: old, unit: first.unit });
+    const second = buildMap({ count: 300, vectors, positions: old, unit: first.unit, links: [] });
     let moved = 0;
     for (let i = 0; i < 300; i++) if (i !== 5) moved += Math.hypot(second.positions[i * 2]! - old[i * 2]!, second.positions[i * 2 + 1]! - old[i * 2 + 1]!) / 299;
     expect(moved).toBeLessThan(1200);
@@ -149,7 +174,7 @@ describe("the whole map", () => {
 
   test("very small vaults", () => {
     for (const n of [0, 1, 2, 5]) {
-      const small = buildMap({ count: n, vectors: vectors.slice(0, n * D), positions: null, unit: 0 });
+      const small = buildMap({ count: n, vectors: vectors.slice(0, n * D), positions: null, unit: 0, links: [] });
       expect(small.positions).toHaveLength(n * 2);
       expect([...small.positions].every(Number.isFinite)).toBe(true);
     }

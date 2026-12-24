@@ -1,52 +1,55 @@
-// The map of all notes: similar notes lie near each other, groups have names.
-import { debounce, ItemView, Notice, Platform, SearchComponent, setIcon, setTooltip, type WorkspaceLeaf } from "obsidian";
+// The Topics page: the map of all notes, with links, similar notes, a filter, options, hover, previews and surroundings.
+// This file holds the state of the page and what it draws; the taps and the panels are in map-touch and map-panels.
+import { ItemView, Keymap, Notice, type HoverParent, type HoverPopover, type UserEvent, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import type KindredNotesPlugin from "../main";
-import { noteTitle } from "../text/prepare";
-import { between, Camera, type Area, type Covered, type View } from "./camera";
-import { MapPicture, type Dot, type Scene } from "./map-picture";
+import { GRAPH_DEFAULTS, type GraphOptions } from "../settings-data";
+import { Camera, type Area, type Covered } from "./camera";
+import { firstRoom, roomOf } from "./map-room";
+import { nodeOf } from "./graph-model";
+import { buildControls, type Controls } from "./map-controls";
+import { TopicsData } from "./map-data";
+import { attachGestures, type Gestures } from "./map-input";
+import { GroupList } from "./map-legend";
+import { MapPanels } from "./map-panels";
+import { FOUND, MapSearch } from "./map-search";
+import { pageKeyDown, pointerGestures } from "./map-pointer";
+import { Motion } from "./map-motion";
+import { MapPicture, type Scene } from "./map-picture";
+import { MapTouch } from "./map-touch";
 import { NARROW } from "./names";
-import { Tip } from "./tip";
-import { colourStyle, folderOf, plural } from "./words";
+import { areaOf, entryMask, entryViewArea, FAR_AWAY, lightHover, listOf, maskOf, sceneOf, surroundMask, WHOLE } from "./map-scene";
+import { pageMessage } from "./page-message";
+import { Surroundings } from "./map-surround";
+import { pageStateOf, type PageState } from "./map-state";
 
 export const VIEW_MAP = "kindred-map";
 
-const WHOLE: Area = { left: 0, top: 0, right: 10_000, bottom: 10_000 };
-const AROUND = 550; // what is shown around a note, in units of the map: near enough for titles
-const TYPING_MS = 300;
-const GLIDE_MS = 350;
-const NEAR = 8; // similar notes to connect with the chosen one
-const FOUND = 40; // most results to light up
+const CANVAS_LABEL = "Map of notes. Click a dot to open its note. Arrow keys move the map; plus and minus zoom it.";
 const NAMED = 12; // results that get their title
-const MOUSE_REACH = 14;
-const FINGER_REACH = 28;
-const STILL = 6; // pixels: less movement than this is a click
-const FAR_AWAY = 0.03; // share of a group's notes that may lie far from the rest, on each side
 
-export class MapView extends ItemView {
+export class MapView extends ItemView implements HoverParent {
   navigation = false;
+  hoverPopover: HoverPopover | null = null;
   private readonly camera = new Camera();
+  private readonly data: TopicsData;
+  private canvas!: HTMLCanvasElement;
   private picture!: MapPicture;
-  private tip!: Tip;
-  private scene: Scene = { dots: [], groups: [], open: undefined, chosen: undefined, near: [], lit: undefined, group: -1, named: [] };
-  private places = new Map<string, Dot>();
-  private drawn: unknown; // the map that the scene was made of
-  private question = "";
-  private found: string[] | undefined; // paths of the results, undefined without a search
-  private request = 0;
-  private wanted: string | undefined; // note to go to once the map is there
-  private frame = 0;
-  private glide: { from: View; to: View; start: number } | undefined;
-  private readonly fingers = new Map<number, { x: number; y: number }>();
-  private travelled = 0;
-  private started = false;
-  private styled = false;
-
+  private options: GraphOptions = { ...GRAPH_DEFAULTS };
+  private scene: Scene | undefined;
+  private controls!: Controls;
+  private groups!: GroupList;
+  private panels!: MapPanels;
+  private touch!: MapTouch;
   private message!: HTMLElement;
-  private listButton!: HTMLElement;
-  private groupList!: HTMLElement;
-  private search!: SearchComponent;
-  private count!: HTMLElement;
-  private card!: HTMLElement;
+  private hoverPath = ""; // the hovered or tapped note, by path: node numbers change when the map is made again
+  private search!: MapSearch;
+  private wanted: string | undefined; // note to go to once the map is there
+  private readonly motion: Motion;
+  private readonly surroundings: Surroundings;
+  private started = false; // the first view is fitted
+  private sized = false; // the camera has its size
+  private styled = false;
+  private saved: PageState | undefined; // the state that Obsidian gave back, until the first view is there
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -54,6 +57,24 @@ export class MapView extends ItemView {
   ) {
     super(leaf);
     this.icon = "map";
+    this.data = new TopicsData(this.app);
+    this.surroundings = new Surroundings({
+      area: (path) => this.surroundArea(path),
+      hideCard: () => this.touch.hideCard(),
+      showChip: (title) => this.panels.showChip(title),
+      hideChip: () => this.panels.hideChip(),
+      apply: () => this.apply(),
+      glide: (area) => this.glideTo(area),
+    });
+    this.motion = new Motion(
+      this.containerEl.win,
+      this.camera,
+      () => this.room(),
+      () => {
+        if (this.scene) this.picture.draw(this.camera, this.scene);
+      },
+      () => this.started,
+    );
   }
 
   getViewType(): string {
@@ -61,28 +82,27 @@ export class MapView extends ItemView {
   }
 
   getDisplayText(): string {
-    return "Map of notes";
+    return "Graph";
   }
 
   async onOpen(): Promise<void> {
     const { app, core } = this.plugin;
     const el = this.contentEl;
     el.addClass("kindred-map");
-    const canvas = el.createEl("canvas", { attr: { tabindex: "0", role: "img", "aria-label": "Map of all notes. The list of groups and the search field show the same notes as text." } });
-    canvas.style.touchAction = "none"; // Obsidian looks for this too: without it a swipe opens a side bar
-    this.picture = new MapPicture(canvas);
-    this.tip = new Tip(el);
+    this.options = { ...this.plugin.settings.graph };
+    this.canvas = el.createEl("canvas", { attr: { tabindex: "0", role: "img", "aria-label": CANVAS_LABEL } });
+    this.canvas.style.touchAction = "none"; // Obsidian looks for this too: without it a swipe opens a side bar
+    this.picture = new MapPicture(this.canvas);
     this.addControls(el);
     this.message = el.createDiv({ cls: "kindred-map-message" });
-    this.card = el.createDiv({ cls: "kindred-card" });
-    this.card.hide();
-    this.listen(canvas);
+    attachGestures(this.canvas, this.gestures());
+    this.registerDomEvent(el.win.document, "keydown", (event) => this.keyDown(event));
 
-    this.registerEvent(app.workspace.on("file-open", () => this.markOpenNote()));
+    this.registerEvent(app.workspace.on("file-open", () => this.apply()));
     this.registerEvent(app.workspace.on("css-change", () => this.restyle()));
     this.register(core.changed.on(() => this.reload()));
     this.register(core.progress.on(() => this.tell()));
-    this.register(() => this.containerEl.win.cancelAnimationFrame(this.frame));
+    this.register(() => this.motion.cancel());
     this.restyle();
     this.reload();
     await core.load().catch(() => undefined);
@@ -94,224 +114,280 @@ export class MapView extends ItemView {
     this.reload();
   }
 
+  // A click opens the note in the tab of this page, as Obsidian's own graph does. Cmd or the middle button: a new tab.
+  private openNote(path: string, event: UserEvent): void {
+    const file = this.app.vault.getFileByPath(path);
+    const newTab = Keymap.isModEvent(event) || (event instanceof MouseEvent && event.button === 1);
+    if (newTab || !file) this.plugin.openNote(path, event);
+    else void this.leaf.openFile(file);
+  }
+
   // Goes to a note and marks it.
   goTo(path: string): void {
-    this.wanted = this.drawn ? undefined : path;
-    if (this.wanted) return; // "reload" comes back to it
-    const dot = this.places.get(path);
-    if (!dot) {
+    if (!this.scene) {
+      this.wanted = path;
+      return;
+    }
+    const { graph, view } = this.scene;
+    const node = nodeOf(graph, path);
+    if (node === undefined || !graph.onMap[node]) {
       new Notice("This note is not on the map.");
       return;
     }
-    const { lit } = this.scene;
-    // Without results yet, a search would later move the map away from the note.
-    if (lit ? !lit.has(dot) : this.search.getValue()) this.pick(-1);
-    this.choose(dot);
-    this.glideTo({ left: dot.x - AROUND, right: dot.x + AROUND, top: dot.y - AROUND, bottom: dot.y + AROUND });
+    if (!view.shown[node]) {
+      new Notice("This note is hidden by the filter.");
+      return;
+    }
+    if (this.scene.lit && !this.scene.lit[node]) this.search.clearChoice();
+    this.setHover(path);
+    this.glideTo(areaOf(view, [node]));
   }
 
   private addControls(el: HTMLElement): void {
-    const left = el.createDiv({ cls: "kindred-map-left" });
-    this.listButton = left.createEl("button", { cls: "kindred-map-button" });
-    setIcon(this.listButton.createSpan(), "list");
-    this.listButton.createSpan({ text: "Groups" });
-    this.groupList = left.createDiv({ cls: "kindred-map-groups" });
-    this.openList(false);
-    this.listButton.addEventListener("click", () => {
-      this.choose(undefined);
-      this.openList(!this.groupList.isShown());
+    this.controls = buildControls(el, {
+      mode: (mode) => void this.plugin.showGraph(mode, this.leaf),
+      groups: () => this.openLegend(!this.controls.legend.isShown()),
+      typed: () => void this.search.ask(),
+      searchKey: (event) => {
+        if (event.key !== "Escape" || !this.controls.search.getValue()) return;
+        event.stopPropagation();
+        this.search.clear();
+        this.apply();
+      },
+      openNote: () => {
+        const file = this.app.workspace.getActiveFile();
+        if (file) this.goTo(file.path);
+      },
+      wholeMap: () => {
+        this.surroundings.end();
+        if (!this.search.text) this.search.pickEntry(-1);
+        this.glideTo(WHOLE);
+      },
+      options: () => this.toggleOptions(),
     });
-
-    const right = el.createDiv({ cls: "kindred-map-right" });
-    const field = right.createDiv({ cls: "kindred-search" });
-    this.search = new SearchComponent(field).setPlaceholder("Search by meaning…");
-    this.search.onChange(debounce(() => void this.ask(), TYPING_MS, true));
-    this.search.inputEl.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && !event.isComposing) this.search.inputEl.blur(); // closes the keyboard of a phone
-      if (event.key !== "Escape" || !this.search.getValue()) return;
-      event.stopPropagation();
-      this.clearSearch();
-      this.light();
+    this.groups = new GroupList(this.controls);
+    this.search = new MapSearch(this.controls, {
+      areaOf: (entry) => this.entryArea(entry),
+      glide: (area) => this.glideTo(area),
+      search: (question, accepted) => this.plugin.core.search(question, FOUND, accepted),
+      shown: (path) => this.scene !== undefined && this.scene.view.shown[nodeOf(this.scene.graph, path) ?? -1] === 1,
+      light: (paths) => {
+        this.setHover("");
+        this.touch.hideCard();
+        this.search.pick = -1;
+        this.apply();
+        return this.nodesOf(paths).length;
+      },
+      bringIntoView: (paths) => this.bringIntoView(paths),
+      apply: () => this.apply(),
     });
-    this.count = right.createDiv({ cls: "kindred-map-count" });
-    const icons = right.createDiv({ cls: "kindred-map-icons" });
-    const icon = (name: string, label: string, action: () => void): void => {
-      const b = icons.createEl("button", { cls: "clickable-icon" });
-      setIcon(b, name);
-      setTooltip(b, label);
-      b.addEventListener("click", action);
-    };
-    icon("locate-fixed", "Go to the open note", () => {
-      const file = this.app.workspace.getActiveFile();
-      if (file) this.goTo(file.path);
+    this.openLegend(false);
+    this.panels = new MapPanels(el, this.controls, this.app, this.options, {
+      change: (patch) => this.change(patch),
+      restore: () => this.restoreDefaults(),
+      endSurroundings: () => this.surroundings.end(),
     });
-    icon("maximize", "Show everything", () => {
-      if (!this.question) this.pick(-1);
-      this.glideTo(WHOLE);
+    this.panels.restoreOptions();
+    this.touch = new MapTouch(el, this, this.app.workspace, this.app, this.leaf, {
+      open: (path, event) => this.openNote(path, event),
+      surroundings: (path) => this.surroundings.start(path),
     });
   }
 
   // --- what is shown
 
+  // Called when the notes, the links, the options or the view change. Makes the graph again when the map or the table
+  // changed.
   private reload(): void {
     if (!this.contentEl.isShown()) return;
-    const map = this.plugin.core.map();
-    if (map !== this.drawn) {
-      const { scene } = this;
-      // After an edit it is still the same map, only with other notes on it: what was chosen or found stays.
-      const group = map?.groups === scene.groups ? scene.group : -1;
-      this.drawn = map;
-      scene.dots = map?.notes.map((n) => ({ ...n, title: noteTitle(n.path) })) ?? [];
-      scene.groups = map?.groups ?? [];
-      this.places = new Map(scene.dots.map((d) => [d.path, d]));
-      scene.chosen = scene.chosen && this.places.get(scene.chosen.path);
-      scene.near = this.dotsOf(scene.near.map((d) => d.path));
-      this.listGroups();
-      this.markGroup(group);
-      this.light();
-      this.markOpenNote();
+    const { core, settings } = this.plugin;
+    if (JSON.stringify(settings.graph) !== JSON.stringify(this.options)) {
+      // Sync brought other options from another device.
+      this.options = { ...settings.graph };
+      this.panels.showValues(this.options);
     }
+    const map = core.map();
+    const edges = core.edges();
+    // The chosen group stays while the map has the same groups: the notes of the map can change without them.
+    this.search.keepChoice(map?.groups);
+    if (map) this.data.sync(map, edges, this.options);
+    this.scene = map && this.data.graph && this.data.view ? sceneOf(map, this.data.graph, this.data.view, this.options) : undefined;
+    this.keepCard();
+    this.apply();
     this.tell();
     if (this.wanted) this.goTo(this.wanted);
+  }
+
+  // The card of a note stays while the note is on the page, also when the map is made again. It closes when the note goes.
+  private keepCard(): void {
+    const path = this.touch.cardPath;
+    if (path === "") return;
+    const node = this.scene ? nodeOf(this.scene.graph, path) : undefined;
+    if (node === undefined || this.scene?.view.shown[node] !== 1) this.touch.hideCard();
+  }
+
+  // Everything that depends on the state: lit notes, surroundings, hover and legend. Then the picture is drawn again.
+  private apply(): void {
+    const { scene } = this;
+    if (!scene) return this.redraw();
+    const { graph, view } = scene;
+    scene.options = this.options;
+    scene.pick = this.options.colours === "folder" ? -1 : this.search.pick;
+
+    lightHover(scene, this.hoverPath ? nodeOf(graph, this.hoverPath) : undefined);
+
+    const open = this.app.workspace.getActiveFile()?.path;
+    scene.open = open !== undefined ? (nodeOf(graph, open) ?? -1) : -1;
+    const found = this.search.found ? this.nodesOf(this.search.found) : undefined;
+    scene.named = found?.slice(0, NAMED) ?? [];
+    scene.lit = found ? maskOf(graph.count, found) : this.search.pick >= 0 ? entryMask(graph, view, this.options.colours, this.search.pick) : undefined;
+    scene.focus = this.surroundings.path !== undefined ? this.surroundMask(this.surroundings.path) : undefined;
+    this.fitFirst();
+    this.groups.update(graph, view, this.options.colours, this.search.pick, (entry) => this.search.pickEntry(this.search.pick === entry ? -1 : entry));
     this.redraw();
   }
 
-  private listGroups(): void {
-    this.groupList.empty();
-    this.scene.groups.forEach((g, i) => {
-      if (g.parent >= 0) return;
-      const row = this.groupList.createEl("button", { cls: "kindred-map-group", attr: { "data-group": String(i) } });
-      row.createDiv({ cls: "kindred-dot", attr: { style: colourStyle(g.colour) } });
-      row.createSpan({ cls: "kindred-map-group-name", text: g.name });
-      row.createSpan({ cls: "kindred-map-group-size", text: String(this.scene.dots.reduce((n, d) => n + (d.group === i ? 1 : 0), 0)) });
-      row.addEventListener("click", () => {
-        this.pick(this.scene.group === i ? -1 : i);
-        const dots = this.scene.dots.filter((d) => d.group === this.scene.group);
-        this.glideTo(dots.length > 0 ? areaOf(dots, FAR_AWAY) : WHOLE);
-      });
+  // The area of the notes around a note. Undefined when there is no such note on the map, or none of them is shown.
+  private surroundArea(path: string): Area | undefined {
+    if (!this.scene) return undefined;
+    const mask = this.surroundMask(path);
+    if (!mask) return undefined;
+    const nodes = listOf(mask);
+    if (nodes.length === 0) {
+      new Notice("This note is hidden by the filter.");
+      return undefined;
+    }
+    return areaOf(this.scene.view, nodes);
+  }
+
+  // The shown notes among these paths.
+  private nodesOf(paths: string[]): number[] {
+    const { graph, view } = this.scene!;
+    return paths.flatMap((path) => {
+      const node = nodeOf(graph, path);
+      return node !== undefined && view.shown[node] ? [node] : [];
     });
   }
 
-  // Lights up one group and lets the others step back. -1: all groups.
-  private pick(group: number): void {
-    this.clearSearch();
-    this.choose(undefined);
-    this.markGroup(group);
-    this.light();
+  private surroundMask(path: string): Uint8Array | undefined {
+    const { graph, view } = this.scene!;
+    const node = nodeOf(graph, path);
+    return node === undefined ? undefined : surroundMask(graph, view, node, this.options);
   }
 
-  private markGroup(group: number): void {
-    this.scene.group = group;
-    for (const row of Array.from(this.groupList.children)) row.toggleClass("is-active", row.getAttribute("data-group") === String(group));
+  // On a narrow page the list and the options would cover the map together: opening one closes the other.
+  private openLegend(open: boolean): void {
+    if (open && this.narrow() && this.panels?.optionsShown) this.panels.setOptionsOpen(false, false);
+    this.groups.toggle(open);
   }
 
-  private clearSearch(): void {
-    this.request++;
-    this.question = "";
-    this.found = undefined;
-    this.search.setValue("");
-    this.count.setText("");
+  // The area that a legend entry covers, the whole map when none of its notes is shown. Undefined without a map.
+  private entryArea(entry: number): Area | undefined {
+    if (!this.scene) return undefined;
+    const { graph, view } = this.scene;
+    return entryViewArea(graph, view, this.options.colours, entry);
   }
 
-  private openList(open: boolean): void {
-    this.groupList.toggle(open);
-    this.listButton.setAttribute("aria-expanded", String(open));
+  // Moves the map when none of the notes that were found is on the screen.
+  private bringIntoView(paths: string[]): void {
+    if (!this.scene) return;
+    const { view } = this.scene;
+    const found = this.nodesOf(paths);
+    const { left, top, right, bottom } = this.camera.visible();
+    if (found.some((n) => view.x[n]! < left || view.x[n]! > right || view.y[n]! < top || view.y[n]! > bottom)) this.glideTo(areaOf(view, found));
   }
 
-  private dotsOf(paths: string[]): Dot[] {
-    return paths.flatMap((path) => this.places.get(path) ?? []);
+  // The hovered or tapped note. Its lines and neighbours stay; the others step back.
+  private setHover(path: string): void {
+    if (path === this.hoverPath) return;
+    this.hoverPath = path;
+    this.apply();
   }
 
-  private light(): void {
-    const { scene } = this;
-    const found = this.found && this.dotsOf(this.found);
-    if (found) scene.lit = new Set(found);
-    else scene.lit = scene.group < 0 ? undefined : new Set(scene.dots.filter((d) => d.group === scene.group));
-    scene.named = found?.slice(0, NAMED) ?? [];
-    this.redraw();
+  private toggleOptions(): void {
+    const open = !this.panels.optionsShown;
+    if (open && this.narrow()) this.openLegend(false);
+    this.panels.setOptionsOpen(open, true);
   }
 
-  private async ask(): Promise<void> {
-    const question = this.search.getValue().trim();
-    if (question === this.question) return;
-    this.question = question;
-    const request = ++this.request;
-    this.count.setText("");
-    if (!question) {
-      this.found = undefined;
-      return this.light();
-    }
-    try {
-      const hits = await this.plugin.core.search(question, FOUND, (path) => this.places.has(path));
-      if (request !== this.request) return;
-      this.found = hits.filter((h) => h.score >= hits[0]!.score * 0.8).map((h) => h.path);
-      const found = this.dotsOf(this.found);
-      this.choose(undefined);
-      this.markGroup(-1);
-      this.light();
-      this.count.setText(plural(found.length, "note", "notes"));
-      const { left, top, right, bottom } = this.camera.visible();
-      if (found.some((d) => d.x < left || d.x > right || d.y < top || d.y > bottom)) this.glideTo(areaOf(found));
-    } catch (e) {
-      if (request === this.request) this.count.setText(e instanceof Error ? e.message : String(e));
-    }
+  // An option was changed on the page. It is saved in data.json a moment later.
+  private change(patch: Partial<GraphOptions>): void {
+    if ("colours" in patch) this.search.pick = -1;
+    this.options = { ...this.options, ...patch };
+    this.plugin.setGraphOptions(this.options); // every Topics page, this one too, is made again
   }
 
-  private markOpenNote(): void {
-    const file = this.app.workspace.getActiveFile();
-    this.scene.open = file ? this.places.get(file.path) : undefined;
-    this.redraw();
+  private restoreDefaults(): void {
+    this.options = { ...GRAPH_DEFAULTS };
+    this.search.pick = -1;
+    this.plugin.setGraphOptions(this.options);
+    this.panels.showValues(this.options);
   }
 
-  private choose(dot: Dot | undefined, withCard = false): void {
-    const { scene } = this;
-    if (dot !== scene.chosen) {
-      scene.chosen = dot;
-      scene.near = dot ? this.plugin.core.index.related(dot.path, NEAR * 3).flatMap((h) => this.places.get(h.path) ?? []).slice(0, NEAR) : [];
-      this.redraw();
-    }
-    this.card.toggle(withCard && dot !== undefined);
-    if (withCard && dot) this.fillCard(dot);
-    this.showTip(withCard ? undefined : dot);
-  }
-
-  private fillCard(dot: Dot): void {
-    this.card.empty();
-    const text = this.card.createDiv({ cls: "kindred-card-text" });
-    text.createDiv({ cls: "kindred-title", text: dot.title });
-    text.createDiv({ cls: "kindred-folder", text: this.describe(dot) });
-    const open = this.card.createEl("button", { cls: "mod-cta", text: "Open" });
-    open.addEventListener("click", (event) => this.plugin.openNote(dot.path, event));
-  }
-
-  private describe(dot: Dot): string {
-    return [folderOf(dot.path), this.scene.groups[dot.group]?.name ?? ""].filter(Boolean).join(" · ");
-  }
-
-  private showTip(dot: Dot | undefined): void {
-    if (!dot) return this.tip.hide();
-    const { x, y } = this.camera.toScreen(dot.x, dot.y);
-    this.tip.show(x, y, dot.title, this.describe(dot));
-  }
-
+  // The line over the map: the work in progress, or why nothing is drawn.
   private tell(): void {
     if (!this.message) return;
-    const empty = this.scene.dots.length === 0;
-    const text = this.plugin.describeWork() || (empty ? this.plugin.describeMissing() : "");
+    const shown = this.scene?.view.dots.length ?? 0;
+    const text = pageMessage({ work: this.plugin.describeWork(), hasMap: this.scene !== undefined, shown, missing: this.plugin.describeMissing() });
     this.message.toggle(text !== "");
-    this.message.toggleClass("is-small", !empty);
+    this.message.toggleClass("is-small", this.scene !== undefined && shown > 0);
     this.message.setText(text);
   }
 
   // --- drawing
 
+  private narrow(): boolean {
+    return this.contentEl.clientWidth < NARROW;
+  }
+
   private resize(): void {
     const { clientWidth: width, clientHeight: height } = this.contentEl;
     if (width === 0 || height === 0 || !this.styled) return;
     this.camera.resize(width, height);
-    if (!this.started) this.camera.fit(WHOLE, this.makeRoom());
-    this.started = true;
+    this.sized = true;
+    this.fitFirst();
     this.redraw();
+  }
+
+  // The first view fits the bulk of the notes. The few far away would make the map a small spot; "Show everything" keeps them.
+  // A page that comes back keeps its place instead.
+  private fitFirst(): void {
+    if (this.started || !this.sized || !this.scene) return;
+    this.closeLegendOnPhone();
+    if (!this.saved?.camera) this.camera.fit(areaOf(this.scene.view, this.scene.view.dots, FAR_AWAY), firstRoom(this.room()));
+    this.started = true;
+    this.applySaved();
+  }
+
+  // What the tab keeps: where the map is, the note of the surroundings and the question of the search.
+  getState(): PageState {
+    const question = this.controls?.search.getValue().trim() ?? "";
+    return { camera: this.started ? { ...this.camera.view } : undefined, surround: this.surroundings.path, question: question || undefined };
+  }
+
+  async setState(state: unknown, result: ViewStateResult): Promise<void> {
+    await super.setState(state, result);
+    this.saved = pageStateOf(state);
+    this.applySaved();
+  }
+
+  // Puts back what was saved, once the map is there. The search runs after the surroundings; its moving of the map is
+  // undone by the saved place, which is where the page was left.
+  private applySaved(): void {
+    const saved = this.saved;
+    if (!saved || !this.started || !this.scene) return;
+    this.saved = undefined;
+    if (saved.surround) this.surroundings.restore(saved.surround);
+    const place = () => {
+      if (!saved.camera) return;
+      this.camera.view = saved.camera;
+      this.redraw();
+    };
+    place();
+    if (saved.question) {
+      this.controls.search.setValue(saved.question);
+      void this.search.ask().then(place);
+    }
   }
 
   // When the plugin starts, Obsidian adds its styles only after the views that were open are back.
@@ -322,148 +398,48 @@ export class MapView extends ItemView {
   }
 
   private redraw(): void {
-    if (this.frame || !this.started) return;
-    this.frame = this.containerEl.win.requestAnimationFrame((time) => {
-      this.frame = 0;
-      if (this.glide) this.takeStep(time);
-      this.picture.draw(this.camera, this.scene);
-    });
+    this.motion.redraw();
   }
 
   private glideTo(area: Area): void {
-    const from = this.camera.view;
-    this.camera.show(area, this.makeRoom());
-    const still = this.containerEl.win.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    this.glide = { from, to: this.camera.view, start: still ? -Infinity : 0 };
-    this.camera.view = from;
-    this.tip.hide();
-    this.redraw();
+    this.closeLegendOnPhone();
+    this.touch.hidePreview();
+    this.motion.glideTo(area);
   }
 
-  // What the controls and the bar of a phone hide. On a phone the list of groups would hide almost everything, so it closes.
-  private makeRoom(): Covered {
-    if (this.contentEl.clientWidth < NARROW) this.openList(false);
-    const view = this.contentEl.getBoundingClientRect();
-    return {
-      left: this.groupList.isShown() ? this.groupList.getBoundingClientRect().right - view.left : 0,
-      top: this.listButton.getBoundingClientRect().bottom - view.top,
-      bottom: parseFloat(this.containerEl.win.getComputedStyle(this.listButton.parentElement!).marginBottom) || 0,
-    };
+  // On a phone the list of groups would hide almost everything the map shows, so it closes before the map moves.
+  private closeLegendOnPhone(): void {
+    if (this.narrow()) this.openLegend(false);
   }
 
-  private takeStep(time: number): void {
-    const glide = this.glide!;
-    glide.start ||= time;
-    const share = Math.min(1, (time - glide.start) / GLIDE_MS);
-    this.camera.view = between(glide.from, glide.to, share * share * (3 - 2 * share));
-    if (share < 1) return this.redraw();
-    this.glide = undefined;
-    if (!this.card.isShown()) this.showTip(this.scene.chosen);
+  // What the controls and the bar of a phone hide. Only read here: the list of groups is closed where the map moves.
+  private room(): Covered {
+    return roomOf(this.contentEl, this.controls, this.groups.shown, this.containerEl.win);
   }
 
-  // --- mouse, fingers and keys
-
-  private listen(canvas: HTMLCanvasElement): void {
-    const { fingers, camera } = this;
-    const place = (event: MouseEvent): { x: number; y: number } => {
-      const area = canvas.getBoundingClientRect();
-      return { x: event.clientX - area.left, y: event.clientY - area.top };
-    };
-    canvas.addEventListener("pointerdown", (event) => {
-      if (event.button > 1) return;
-      canvas.setPointerCapture(event.pointerId);
-      if (fingers.size === 0) this.travelled = 0;
-      fingers.set(event.pointerId, place(event));
-      this.glide = undefined;
-    });
-    canvas.addEventListener("pointermove", (event) => {
-      const now = place(event);
-      const before = fingers.get(event.pointerId);
-      if (!before) {
-        if (event.pointerType === "mouse" && this.card.isShown() === false) {
-          const dot = this.dotAt(now.x, now.y, MOUSE_REACH);
-          canvas.toggleClass("is-pointing", dot !== undefined);
-          this.choose(dot);
-        }
-        return;
-      }
-      const other = [...fingers].find(([id]) => id !== event.pointerId)?.[1];
-      fingers.set(event.pointerId, now);
-      const [dx, dy] = [now.x - before.x, now.y - before.y];
-      this.travelled += Math.hypot(dx, dy);
-      if (this.travelled < STILL) return;
-      this.tip.hide();
-      if (other) {
-        this.travelled += STILL; // two fingers never click
-        camera.pan(dx / 2, dy / 2);
-        const [old, wide] = [before, now].map((p) => Math.hypot(p.x - other.x, p.y - other.y)) as [number, number];
-        if (old > 0) camera.zoomAt((now.x + other.x) / 2, (now.y + other.y) / 2, wide / old);
-      } else camera.pan(dx, dy);
-      this.redraw();
-    });
-    const lift = (event: PointerEvent): void => {
-      if (!fingers.delete(event.pointerId) || event.type === "pointercancel") return;
-      if (fingers.size > 0 || this.travelled >= STILL) return;
-      const { x, y } = place(event);
-      const mouse = event.pointerType === "mouse";
-      const dot = this.dotAt(x, y, mouse ? MOUSE_REACH : FINGER_REACH);
-      if (mouse && dot) this.plugin.openNote(dot.path, event);
-      else this.choose(dot, !mouse);
-    };
-    canvas.addEventListener("pointerup", lift);
-    canvas.addEventListener("pointercancel", lift);
-    canvas.addEventListener("pointerleave", (event) => {
-      if (event.pointerType === "mouse" && !fingers.has(event.pointerId)) this.choose(undefined);
-    });
-    canvas.addEventListener(
-      "wheel",
-      (event) => {
-        event.preventDefault();
-        this.glide = undefined;
-        const pixels = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
-        const { x, y } = place(event);
-        camera.zoomAt(x, y, Math.exp(-pixels * (event.ctrlKey ? 0.01 : 0.002)));
-        this.tip.hide();
-        this.redraw();
-      },
-      { passive: false },
-    );
-    canvas.addEventListener("keydown", (event) => {
-      const [w, h] = [camera.width, camera.height];
-      const pan: Record<string, [number, number]> = { ArrowLeft: [w / 6, 0], ArrowRight: [-w / 6, 0], ArrowUp: [0, h / 6], ArrowDown: [0, -h / 6] };
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (pan[event.key]) camera.pan(...pan[event.key]!);
-      else if (event.key === "+" || event.key === "=") camera.zoomAt(w / 2, h / 2, 1.4);
-      else if (event.key === "-") camera.zoomAt(w / 2, h / 2, 1 / 1.4);
-      else if (event.key === "0") this.glideTo(WHOLE);
-      else if (event.key === "Escape") this.pick(-1);
-      else return;
-      event.preventDefault();
-      this.redraw();
+  private gestures(): Gestures {
+    return pointerGestures({
+      camera: this.camera,
+      canvas: this.canvas,
+      touch: this.touch,
+      scene: () => this.scene,
+      hoverPath: () => this.hoverPath,
+      setHover: (path) => this.setHover(path),
+      open: (path, event) => this.openNote(path, event),
+      stopGlide: () => this.motion.stop(),
+      redraw: () => this.redraw(),
     });
   }
 
-  private dotAt(x: number, y: number, reach: number): Dot | undefined {
-    let best: Dot | undefined;
-    let distance = Math.max(reach, MapPicture.radius(this.camera) + (Platform.isMobile ? 8 : 3));
-    for (const dot of this.scene.dots) {
-      if (this.scene.lit && !this.scene.lit.has(dot)) continue;
-      const p = this.camera.toScreen(dot.x, dot.y);
-      const d = Math.hypot(p.x - x, p.y - y);
-      if (d < distance) [best, distance] = [dot, d];
-    }
-    return best;
+  // The keys of the page while this page is the active one, whichever control of it has the focus.
+  private keyDown(event: KeyboardEvent): void {
+    pageKeyDown(event, this.contentEl, this.app.workspace.activeLeaf === this.leaf, {
+      camera: this.camera,
+      surrounded: () => this.surroundings.path !== undefined,
+      endSurroundings: () => this.surroundings.end(),
+      clearChoice: () => this.search.clearChoice(),
+      whole: () => this.glideTo(WHOLE),
+      redraw: () => this.redraw(),
+    });
   }
-}
-
-// skip: share of the outermost dots, on each side, that need not be in it.
-function areaOf(dots: Dot[], skip = 0): Area {
-  const range = (values: number[]): [number, number] => {
-    values.sort((a, b) => a - b);
-    const cut = Math.floor(values.length * skip);
-    return [values[cut]!, values[values.length - 1 - cut]!];
-  };
-  const [left, right] = range(dots.map((d) => d.x));
-  const [top, bottom] = range(dots.map((d) => d.y));
-  return { left: left - 200, right: right + 200, top: top - 200, bottom: bottom + 200 };
 }

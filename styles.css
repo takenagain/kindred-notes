@@ -22,7 +22,7 @@
 
 /* Shared pieces */
 /* Obsidian shows the label of everything as a tooltip. These labels are for screen readers. */
-.kindred-graph svg,
+.kindred-graph-picture,
 .kindred-map canvas {
   --no-tooltip: true;
 }
@@ -236,6 +236,10 @@
   padding: 0;
   overflow: hidden;
 }
+/* With Obsidian's floating bar on a phone, the bar is about 62 px high even when Obsidian sets no spacing for it. */
+.is-mobile.is-floating-nav .workspace-leaf-content[data-type="kindred-map"] .view-content {
+  --kindred-covered: var(--view-bottom-spacing, 64px);
+}
 .kindred-map canvas {
   position: absolute;
   inset: 0;
@@ -270,7 +274,9 @@
 }
 .kindred-map-right {
   right: var(--size-4-2);
+  bottom: var(--size-4-2);
   width: min(240px, 48%);
+  margin-bottom: var(--kindred-covered);
   align-items: flex-end;
 }
 .kindred-map-left > *,
@@ -334,6 +340,11 @@ button.kindred-map-group.is-active {
 .kindred-map-icons {
   display: flex;
 }
+/* Touch targets: at least 40 px on a phone or tablet. */
+.is-mobile .kindred-map-icons .clickable-icon {
+  min-width: 40px;
+  min-height: 40px;
+}
 .kindred-map-icons .clickable-icon {
   background-color: var(--background-primary);
 }
@@ -373,7 +384,139 @@ button.kindred-map-group.is-active {
   margin: 0 auto var(--kindred-covered);
   padding: var(--size-4-3);
 }
+.kindred-map.is-options-open .kindred-card {
+  right: calc(240px + var(--size-4-2) * 2 + var(--size-4-4));
+  margin-left: 0;
+  max-width: none;
+}
 .kindred-card-text {
   flex: 1;
   min-width: 0;
 }
+.kindred-card-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+}
+
+/* The switch between Links and Topics, on both graph pages. */
+.kindred-mode-bar {
+  position: absolute;
+  z-index: 1;
+  top: var(--size-4-2);
+  left: var(--size-4-2);
+}
+.kindred-mode-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background-color: var(--background-primary);
+  box-shadow: var(--shadow-s);
+}
+button.kindred-mode-option {
+  padding: var(--size-4-1) var(--size-4-3);
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+button.kindred-mode-option.is-active {
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+button.kindred-mode-option:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+.kindred-graph-message {
+  padding: var(--size-4-4);
+  color: var(--text-muted);
+}
+
+/* On a narrow page the options panel takes the right side, so the card would be squeezed into a column of letters:
+   the card waits until the options close. */
+@container (width < 600px) {
+  .kindred-map.is-options-open .kindred-card {
+    display: none;
+  }
+}
+.kindred-map {
+  container-type: inline-size;
+}
+
+/* The options of the Topics page: Obsidian's graph controls, in the right column below the icons. */
+.kindred-map-right > .kindred-graph-options {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+  max-height: none;
+  margin-top: var(--size-4-1);
+  overflow-y: auto;
+}
+/* A collapsed section hides its rows; Obsidian's own rule for this does not reach the rows of the plugin's panel. */
+.kindred-graph-options .is-collapsed > .tree-item-children {
+  display: none;
+}
+/* The key of the kinds of lines: a sample of each, in the colours and widths of the map. */
+.kindred-line-key {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-1);
+  padding: var(--size-4-1) 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.kindred-line-key-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+.kindred-line-key-sample {
+  flex: none;
+  overflow: visible;
+}
+.kindred-graph-options-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--size-4-2) var(--size-4-3);
+}
+.kindred-graph-search {
+  width: 100%;
+}
+.kindred-graph-search .search-input-container {
+  width: 100%;
+  margin: 0;
+}
+
+/* The chip that names the notes around a note. */
+/* In the left column, under the mode switch: it takes its own line, so it never covers the search or the icons. */
+.kindred-chip {
+  display: flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--size-4-1);
+  max-width: 100%;
+  margin-bottom: var(--size-4-2);
+  padding: var(--size-4-1) var(--size-4-1) var(--size-4-1) var(--size-4-3);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  background-color: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+}
+.kindred-chip-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+

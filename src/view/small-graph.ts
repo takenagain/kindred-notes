@@ -37,7 +37,7 @@ export class SmallGraph {
     private readonly actions: Actions,
   ) {
     this.el = parent.createDiv({ cls: "kindred-graph" });
-    this.picture = this.el.createDiv({ cls: "kindred-graph-picture" });
+    this.picture = this.el.createDiv({ cls: "kindred-graph-picture", attr: { role: "img" } });
     this.tip = new Tip(this.el);
     this.el.addEventListener("pointerdown", (event) => (this.byFinger = event.pointerType !== "mouse"));
     this.el.addEventListener("pointermove", (event) => {
@@ -86,9 +86,10 @@ export class SmallGraph {
     const centre = { x: box.width / 2, y: box.height / 2 };
     this.points = arrange(hits.map((h) => h.score), (i, j) => data.likeness(hits[i]!.path, hits[j]!.path), box);
 
-    const svg = this.picture.createSvg("svg", {
-      attr: { width: box.width, height: box.height, role: "img", "aria-label": `${noteTitle(data.path)} and ${hits.length} related notes. The list below has the same notes.` },
-    });
+    // The label is on the frame, not on the drawing: Obsidian's tooltip code runs a second after the mouse came in,
+    // and it fails for an SVG that was replaced meanwhile.
+    this.picture.setAttribute("aria-label", `${noteTitle(data.path)} and ${hits.length} related notes. The list below has the same notes.`);
+    const svg = this.picture.createSvg("svg", { attr: { width: box.width, height: box.height } });
     const at = (name: string, p: Point, r: number, cls: string, style = ""): SVGElement => svg.createSvg("circle", { cls: `${name} ${cls}`.trim(), attr: { cx: p.x, cy: p.y, r, style } });
     for (const p of this.points) svg.createSvg("line", { cls: "kindred-spoke", attr: { x1: centre.x, y1: centre.y, x2: p.x, y2: p.y } });
     at("kindred-centre", centre, 7, "");

@@ -6,7 +6,9 @@ account, no paid version and no network code in it.
 - **Related notes** in a side panel: a small graph and a list with scores. A row opens to show the passage that fits
   best. The same list can also stand at the bottom of every note.
 - **Search by meaning** in the same panel: ask a question, or type a few words. Exact names are found as well.
-- **Map of all notes**: similar notes lie near each other and form groups with names, without any tags or labels.
+- **Graph of all notes**, in two modes: **Links** shows the links between notes as Obsidian's own graph does, and
+  **Topics** is a map where similar notes lie near each other and form groups with names, with links and arrows drawn
+  between them.
 - **Search for AI agents**: if the plugin "Local Vault MCP" runs, its server gets two more tools, `semantic_search`
   and `find_related_notes`. The access rules of that plugin apply to them.
 
@@ -14,8 +16,13 @@ account, no paid version and no network code in it.
 
 One computer keeps the index. It uses the graphics chip (WebGPU, which is Metal on a Mac) when there is a lot to do,
 and otherwise the processor. The index is a set of small files in the plugin's folder, so the sync that carries your
-vault also carries the index. Phones and tablets only read it. They compute the notes on the screen if they are new or
-were edited there, and the words you search for.
+vault also carries the index, the map and the table of links and similar notes.
+
+Phones and tablets never write the index and never make the map. They read the map and the table. They compute two
+things themselves: the words you search for (in the search by meaning, on the Topics page and in the side panel), and
+the notes on the screen that are new or were edited on that device and are not in the index yet. A tablet or a phone
+shows no map before the computer that keeps the index has run this version once: that run writes the table of links
+and similar notes again, with the similar pairs of folders that are left out or off the map.
 
 With 3,300 notes, the first index takes about a minute on an M2 Max with its graphics chip, and about seven minutes
 without it. After that, only what changes is computed, half a minute after the last edit of a note.
@@ -31,14 +38,40 @@ Obsidian's settings:
 Your sync has to include the folder `.obsidian/plugins/`. On the other devices, sync first and then switch the plugin
 on there.
 
+## Graph
+
+The page has two modes, switched with the buttons at the top left. The mode used last on a device opens first, Links
+the first time.
+
+- **Links** is Obsidian's own graph page, with its filters, groups, display, forces and time-lapse. The plugin only
+  opens it. It works with the core plugin "Graph view" switched off as well: the settings then come from the vault's
+  `graph.json`. If a future Obsidian does not offer its graph to other plugins, the page says so, and Topics still works.
+- **Topics** colours the notes by topic, by smaller topic or by folder. A line is a link, with an arrow from the note
+  that has the link to the note it points to. Similar notes are thin lines without arrows. The first view leaves room
+  for the controls, so no name lies under them. The search field at the top right lights the notes that answer a
+  question, with their count.
+  - Point at a note: its lines stay, the rest steps back, and the titles of up to 12 neighbours show. Obsidian's page
+    preview follows after a moment, without a key.
+  - Click opens the note in the same tab, as Obsidian's graph does. Cmd or the middle button opens it in a new tab.
+    The back arrow returns to the page as it was left: its place and zoom, the surroundings and the question of the
+    search. Right-click gives Obsidian's file menu with "Show surroundings" added.
+  - With a finger, a tap shows a card with "Open" and "Surroundings", and a long press opens the menu.
+  - "Surroundings" shows only the notes within one, two or three steps of a note, with switches for incoming and
+    outgoing links. A chip names the note, and the chip or Escape ends it.
+  - The options panel at the top right is closed by default. It has filters (words, `path:`, `file:`, `tag:`, quotes and
+    `-` for not), colours, lines, display, surroundings and "Restore defaults". The options are kept in the plugin's
+    part of `data.json`, so sync carries them. Whether the panel is open stays per device.
+
 ## Use
 
-- The icon with the map in the left ribbon opens the map. The commands "Open related notes", "Open map of notes" and
-  "Search by meaning" are in the command palette.
-- Click a note to open it, hold Cmd or Ctrl to open it in a new tab, and right-click it for more. With a finger, a
-  tap in the graph shows the title and a second tap opens the note. On the map, a tap shows a card with a button to open it.
+- The icon with a fork in the left ribbon opens the graph, in the mode used last. The commands "Open graph", "Open
+  graph of links", "Open graph of topics" and "Open local graph" are in the command palette, as are "Open related
+  notes" and "Search by meaning". "Open graph" is on Cmd+G when the core plugin is off. When the core plugin "Graph
+  view" is switched on, Cmd+G is its own; the plugin follows the switch while Obsidian runs, with no restart.
+- Click a note to open it, hold Cmd or Ctrl to open it in a new tab, and right-click it for more. On the map, a tap
+  shows a card with a button to open the note.
 - The pin keeps the panel on one note while you open others.
-- Keys on the map: arrows move it, `+` and `-` zoom, `0` shows everything, Escape ends a search or a choice.
+- Keys on the map: arrows move it, `+` and `-` zoom, `0` shows everything, Escape ends a search, a surroundings view or a choice.
 
 | Setting | Meaning |
 |---|---|

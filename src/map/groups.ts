@@ -9,8 +9,9 @@ export interface Links {
 }
 
 // Link strength as in UMAP: the nearest neighbour of a note counts 1, the others less with their distance, measured by
-// how densely the notes lie around it. Links in both directions are joined.
-export function linksFrom(near: Neighbours, count: number): Links {
+// how densely the notes lie around it. Links in both directions are joined. Each pair of notes that link to each other
+// (linked, by place in the list) adds 1 on top.
+export function linksFrom(near: Neighbours, count: number, linked: [number, number][] = []): Links {
   const { k, index, similarity } = near;
   const joined = new Map<number, number>();
   const wanted = Math.log2(Math.max(2, k));
@@ -34,6 +35,10 @@ export function linksFrom(near: Neighbours, count: number): Links {
       const other = joined.get(key);
       joined.set(key, other === undefined ? weight : other + weight - other * weight);
     });
+  }
+  for (const [a, b] of linked) {
+    const key = Math.min(a, b) * count + Math.max(a, b);
+    joined.set(key, (joined.get(key) ?? 0) + 1);
   }
   const strong = [...joined].filter(([, w]) => w > 0.01).sort((x, y) => x[0] - y[0]);
   return {

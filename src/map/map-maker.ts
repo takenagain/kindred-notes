@@ -29,6 +29,7 @@ interface Parts {
   vault: Pick<NoteSource, "read">;
   engine: { map(input: MapInput): Promise<MapResult>; embed(texts: string[], asQuestions: boolean): Promise<Int8Array> };
   includes: (path: string) => boolean;
+  links: () => Iterable<{ from: string; to: string }>; // the links of the vault, as Obsidian resolved them
   pause: () => Promise<void>;
 }
 
@@ -60,7 +61,7 @@ export class MapMaker {
     const old = store.map;
     const before = new Map(old?.notes.map((n) => [n[0], n]));
     const positions = old ? Float32Array.from(paths.flatMap((p) => before.get(p)?.slice(1, 3) as number[] | undefined ?? [NaN, NaN])) : null;
-    const made = await engine.map({ count: paths.length, vectors, positions, unit: old?.unit ?? 0 });
+    const made = await engine.map({ count: paths.length, vectors, positions, unit: old?.unit ?? 0, links: linkedPairs(paths, this.parts.links()) });
 
     const count = made.groups.reduce((m, g) => Math.max(m, g), -1) + 1;
     const parents = new Array<number>(count).fill(-1);
@@ -161,6 +162,23 @@ export class MapMaker {
   private paths(): string[] {
     return this.parts.index.listed().map((n) => n.path).filter(this.parts.includes);
   }
+}
+
+// Each pair of notes on the map that link to each other, once, by place in the list.
+function linkedPairs(paths: string[], links: Iterable<{ from: string; to: string }>): [number, number][] {
+  const at = new Map(paths.map((path, i) => [path, i]));
+  const seen = new Set<number>();
+  const pairs: [number, number][] = [];
+  for (const { from, to } of links) {
+    const [a, b] = [at.get(from), at.get(to)];
+    if (a === undefined || b === undefined || a === b) continue;
+    const [low, high] = [Math.min(a, b), Math.max(a, b)];
+    const key = low * paths.length + high;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    pairs.push([low, high]);
+  }
+  return pairs;
 }
 
 function sumOf(vectors: Float32Array, notes: number[]): Float32Array {
