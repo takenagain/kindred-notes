@@ -8,13 +8,18 @@ import { FakeDisk, FakeModel, FakeVault } from "./fake-vault";
 let vault: FakeVault;
 let disk: FakeDisk;
 let model: FakeModel;
+let maps: number; // how many were made
 const cores: Core[] = [];
 
 function core(options: { keepsIndex?: boolean } = {}): Core {
   const engine = {
     embed: (texts: string[]) => model.embed(texts),
     question: (text: string) => model.question(text),
-    map: async (input: MapInput) => buildMap(input),
+    map: async (input: MapInput) => {
+      maps++;
+      for (let i = 0; i < 1000; i++) await Promise.resolve(); // it takes a while
+      return buildMap(input);
+    },
   };
   const made = new Core({ files: disk, folder: "x", vault, engine, keepsIndex: () => options.keepsIndex ?? true, onMap: (path) => !path.startsWith("recipes/"), linksFrom: (path) => (path === "food/food.md" ? ["food/Bread.md"] : []), pause: () => Promise.resolve() });
   cores.push(made);
@@ -27,6 +32,7 @@ beforeEach(() => {
   vault = new FakeVault();
   disk = new FakeDisk();
   model = new FakeModel();
+  maps = 0;
   vault.notes.set("food/Bread.md", "# Dough\nflour and water\n\n# Oven\n" + "hot stone and steam ".repeat(20));
   vault.notes.set("food/Rye.md", "rye flour and water");
   vault.notes.set("sport/Run.md", "a long run with new shoes");
@@ -53,6 +59,15 @@ describe("on the computer that keeps the index", () => {
     expect(c.map()!.notes.map((n) => n.path).sort()).toEqual(["food/Bread.md", "food/Rye.md", "sport/Run.md"]);
     expect(c.colourOf("food/Bread.md")).toBeTypeOf("number");
     expect(c.colourOf("recipes/Pie.md")).toBeUndefined();
+  });
+
+  test("work that comes together is done one after the other, so the map is made once", async () => {
+    const c = core();
+    const busy: string[] = [];
+    c.progress.on(() => busy.push(c.status.work));
+    await Promise.all([c.update(), c.update(), c.update()]);
+    expect(maps).toBe(1);
+    expect(busy.indexOf("none")).toBeGreaterThan(busy.indexOf("map"));
   });
 
   test("an edited note is taken up once it has been left alone for half a minute", async () => {

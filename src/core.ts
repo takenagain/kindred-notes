@@ -59,6 +59,7 @@ export class Core {
   private renamed: [from: string, to: string][] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private loading: Promise<void> | undefined;
+  private last: Promise<void> = Promise.resolve();
   private drawn: { map: CurrentMap | undefined; places: Map<string, MapNote> } | undefined;
   private closed = false;
 
@@ -210,7 +211,12 @@ export class Core {
     await this.maps.build();
   }
 
-  private async work(task: () => Promise<void>): Promise<void> {
+  // One after the other. A task never fails: what went wrong is in the status.
+  private work(task: () => Promise<void>): Promise<void> {
+    return (this.last = this.last.then(() => this.run(task)));
+  }
+
+  private async run(task: () => Promise<void>): Promise<void> {
     if (this.closed || !this.host.keepsIndex()) return;
     let problem = "";
     try {
