@@ -3,11 +3,11 @@
 // Groups with at least one shown note, by place in the list of groups. A note on the map has a group and a part of it;
 // both are marked. A name is written only for a marked group: a name over empty space would stay when a filter hides
 // all the notes of its group.
-export function groupsWithDots(notes: { group: number; subgroup: number }[], dots: ArrayLike<number>, mapCount: number, groupCount: number): Uint8Array {
+export function groupsWithDots(notes: { group: number; subgroup: number }[], dots: ArrayLike<number>, onMap: ArrayLike<number>, groupCount: number): Uint8Array {
   const marked = new Uint8Array(groupCount);
   for (let i = 0; i < dots.length; i++) {
     const node = dots[i]!;
-    if (node >= mapCount) continue; // a folder or theme note is not on the map, so it has no group
+    if (!onMap[node]) continue; // a folder, theme or empty note is not on the map, so it has no group
     const note = notes[node]!;
     if (note.group >= 0) marked[note.group] = 1;
     if (note.subgroup >= 0) marked[note.subgroup] = 1;

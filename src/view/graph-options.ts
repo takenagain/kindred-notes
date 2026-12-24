@@ -104,7 +104,7 @@ export class GraphOptionsPanel {
     this.toggle(body, "Links", o.links, (links) => ({ links }));
     this.toggle(body, "Arrows", o.arrows, (arrows) => ({ arrows }));
     this.toggle(body, "Similar notes", o.similar, (similar) => ({ similar }));
-    this.slider(body, "Similar from (%)", [50, 95, 1], o.least, (least) => ({ least }));
+    this.slider(body, "Similar at least (%)", [50, 95, 1], o.least, (least) => ({ least }));
     this.slider(body, "Line thickness", [0.3, 3, 0.1], o.lines, (lines) => ({ lines }));
     this.lineKey(body);
   }
@@ -142,11 +142,10 @@ export class GraphOptionsPanel {
     row.createSpan({ text: name });
   }
 
-
   private display(body: HTMLElement): void {
     const o = this.options;
     this.toggle(body, "Notes without lines", o.alone, (alone) => ({ alone }));
-    this.toggle(body, "Folder and theme notes", o.hubs, (hubs) => ({ hubs }));
+    this.toggle(body, "Folder, theme and empty notes", o.hubs, (hubs) => ({ hubs }));
     this.slider(body, "Titles", [-3, 3, 1], o.titles, (titles) => ({ titles }));
     this.slider(body, "Dot size", [0.3, 3, 0.1], o.dots, (dots) => ({ dots }));
   }

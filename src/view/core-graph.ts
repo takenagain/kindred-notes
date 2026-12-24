@@ -45,12 +45,6 @@ export function coreOn(app: App): boolean {
   return corePlugin(app)?.enabled === true;
 }
 
-// Whether this Obsidian offers its graph views to other plugins.
-export function offersGraph(app: App): boolean {
-  const views = corePlugin(app)?.views;
-  return typeof views?.graph === "function" && typeof views?.localgraph === "function";
-}
-
 // The views read their options from the instance. With the core plugin on, it reads graph.json itself. With it off,
 // this does, before the first view is made, and again when a page is opened (`always`), because sync may have
 // brought a newer file.

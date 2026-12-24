@@ -52,8 +52,9 @@ the first time.
   question, with their count.
   - Point at a note: its lines stay, the rest steps back, and the titles of up to 12 neighbours show. Obsidian's page
     preview follows after a moment, without a key.
-  - Click opens the note. Cmd or the middle button opens it in a new tab. Right-click gives Obsidian's file menu with
-    "Show surroundings" added.
+  - Click opens the note in the same tab, as Obsidian's graph does. Cmd or the middle button opens it in a new tab.
+    The back arrow returns to the page as it was left: its place and zoom, the surroundings and the question of the
+    search. Right-click gives Obsidian's file menu with "Show surroundings" added.
   - With a finger, a tap shows a card with "Open" and "Surroundings", and a long press opens the menu.
   - "Surroundings" shows only the notes within one, two or three steps of a note, with switches for incoming and
     outgoing links. A chip names the note, and the chip or Escape ends it.

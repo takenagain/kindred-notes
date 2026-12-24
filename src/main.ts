@@ -192,7 +192,10 @@ export default class KindredNotesPlugin extends Plugin {
   // Opens the graph in the mode used last on this device, or in the given mode. Returns the tab that shows it.
   async openGraph(mode?: Mode): Promise<WorkspaceLeaf> {
     const { workspace } = this.app;
-    const leaf = [...workspace.getLeavesOfType(VIEW_LINKS), ...workspace.getLeavesOfType(VIEW_MAP)][0] ?? workspace.getLeaf("tab");
+    // An empty tab that is active takes the graph, as Obsidian's own graph does; otherwise the graph that is open, or a new tab.
+    const active = workspace.activeLeaf;
+    const empty = active?.view.getViewType() === "empty" ? active : undefined;
+    const leaf = empty ?? [...workspace.getLeavesOfType(VIEW_LINKS), ...workspace.getLeavesOfType(VIEW_MAP)][0] ?? workspace.getLeaf("tab");
     await this.showGraph(mode ?? storedMode(this.app.loadLocalStorage(MODE_KEY)), leaf);
     await workspace.revealLeaf(leaf);
     return leaf;

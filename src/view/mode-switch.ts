@@ -18,6 +18,7 @@ export function arrowMode(current: Mode, key: string): Mode | undefined {
 }
 
 // Set when an arrow key moved to the other mode: the switch of that page takes the focus, so that the keyboard stays there.
+// The next switch that is made takes it and clears it, so it cannot wait for a later page.
 let focusNext: Mode | undefined;
 
 // The switch with the mode of the page at its place. `choose` changes the page.
@@ -25,6 +26,8 @@ export function createModeSwitch(parent: HTMLElement, current: Mode, choose: (mo
   // No aria-label on the group: Obsidian would show it as a tooltip over the groups button.
   const group = parent.createDiv({ cls: "kindred-mode-switch", attr: { role: "radiogroup" } });
   let focus: HTMLElement | undefined;
+  const takeFocus = focusNext === current;
+  focusNext = undefined;
   for (const mode of MODES) {
     const active = mode === current;
     const option = group.createEl("button", {
@@ -32,7 +35,7 @@ export function createModeSwitch(parent: HTMLElement, current: Mode, choose: (mo
       text: NAMES[mode],
       attr: { role: "radio", "aria-checked": String(active), tabindex: active ? "0" : "-1" },
     });
-    if (active && focusNext === mode) focus = option;
+    if (active && takeFocus) focus = option;
     option.addEventListener("click", () => {
       if (!active) choose(mode);
     });
@@ -45,7 +48,6 @@ export function createModeSwitch(parent: HTMLElement, current: Mode, choose: (mo
     });
   }
   if (focus) {
-    focusNext = undefined;
     // The page is attached only after this returns.
     group.win.setTimeout(() => focus?.focus(), 0);
   }

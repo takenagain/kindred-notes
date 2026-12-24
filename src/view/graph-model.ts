@@ -16,6 +16,7 @@ export interface GraphData {
   map: CurrentMap | undefined;
   edges: GraphEdges; // core.edges()
   fact: (path: string) => NoteFact; // title and tags of a note, on the map or not
+  empty?: (path: string) => boolean; // a note without text of its own: no note of the map, see buildGraph
 }
 
 export type Colouring = GraphOptions["colours"];
@@ -47,7 +48,8 @@ export interface Table {
 // Node numbers: the notes on the map come first, in the order of the map; then the notes that are not on the map but
 // have links (folder and theme notes). Any of them can be a dot, see viewOf.
 export interface Graph {
-  readonly mapCount: number;
+  readonly mapCount: number; // the notes of the map come first, the empty ones among them
+  readonly onMap: Uint8Array; // 1 for a note that is a note of the map; 0 for an empty one and for the nodes after mapCount
   readonly count: number;
   readonly path: string[];
   readonly notes: FilterNote[];
@@ -55,7 +57,7 @@ export interface Graph {
   readonly x: Float64Array; // position on the map; a note that is not on the map is placed by viewOf
   readonly y: Float64Array;
   readonly size: Float64Array; // 1 to 2
-  readonly hubs: Int32Array; // the nodes that are not on the map
+  readonly hubs: Int32Array; // the nodes that are not on the map: folder, theme and empty notes
   readonly pairA: Int32Array; // one per pair of linked notes
   readonly pairB: Int32Array;
   readonly pairFlags: Uint8Array;
@@ -115,6 +117,11 @@ export function buildGraph(data: GraphData): Graph {
   }
   const count = paths.length;
   const key = (a: number, b: number): number => Math.min(a, b) * count + Math.max(a, b);
+  // An empty note is found on the map by its title, but it is not a note of the map: it is a hub, as a folder note is.
+  const empty = data.empty ?? (() => false);
+  const onMap = Uint8Array.from({ length: count }, (_, i) => (i < mapCount && !empty(paths[i]!) ? 1 : 0));
+  const hubList: number[] = [];
+  for (let i = 0; i < count; i++) if (!onMap[i]) hubList.push(i);
 
   const pairOf = new Map<number, number>();
   const pairA: number[] = [];
@@ -168,7 +175,7 @@ export function buildGraph(data: GraphData): Graph {
     x[i] = note.x;
     y[i] = note.y;
   });
-  const hubs = Int32Array.from({ length: count - mapCount }, (_, i) => mapCount + i);
+  const hubs = Int32Array.from(hubList);
   const facts: FilterNote[] = paths.map((path) => ({ path, ...data.fact(path) }));
 
   const outFrom: number[] = [];
@@ -200,12 +207,12 @@ export function buildGraph(data: GraphData): Graph {
       inVia.push(p);
     }
     // Only a note on the map can place a note that is not on the map.
-    if (a >= mapCount && b < mapCount) {
+    if (!onMap[a] && onMap[b]) {
       nearFrom.push(a);
       nearTo.push(b);
       nearVia.push(p);
     }
-    if (b >= mapCount && a < mapCount) {
+    if (!onMap[b] && onMap[a]) {
       nearFrom.push(b);
       nearTo.push(a);
       nearVia.push(p);
@@ -229,6 +236,7 @@ export function buildGraph(data: GraphData): Graph {
     adjacent.set(group, row);
   };
   nextTo(x, y, mapCount, (i, j) => {
+    if (!onMap[i] || !onMap[j]) return;
     const [a, b] = [notes[i]!, notes[j]!];
     if (a.group !== b.group || a.subgroup === b.subgroup) return;
     touch(a.subgroup, b.subgroup, 1);
@@ -258,21 +266,22 @@ export function buildGraph(data: GraphData): Graph {
   const topicOf = new Int32Array(count).fill(topics.length);
   const partOf = new Int32Array(count).fill(parts.length);
   notes.forEach((note, i) => {
+    if (!onMap[i]) return;
     topicOf[i] = topicEntry.get(note.group) ?? topics.length;
     partOf[i] = partEntry.get(note.subgroup) ?? parts.length;
   });
 
   // The eight folders with the most notes on the map, in the order of their size and then their name.
   const folderNotes = new Map<string, number>();
-  for (const note of notes) {
+  notes.forEach((note, i) => {
     const folder = folderOf(note.path);
-    if (folder !== "") folderNotes.set(folder, (folderNotes.get(folder) ?? 0) + 1);
-  }
+    if (onMap[i] && folder !== "") folderNotes.set(folder, (folderNotes.get(folder) ?? 0) + 1);
+  });
   const largest = [...folderNotes]
     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
     .slice(0, COLOURS)
     .map(([name]) => name);
-  const folderOf_ = Int32Array.from(paths, (p) => {
+  const folderEntry = Int32Array.from(paths, (p) => {
     const rank = largest.indexOf(folderOf(p));
     return rank < 0 ? largest.length : rank;
   });
@@ -284,6 +293,7 @@ export function buildGraph(data: GraphData): Graph {
 
   return {
     mapCount,
+    onMap,
     count,
     path: paths,
     notes: facts,
@@ -304,7 +314,7 @@ export function buildGraph(data: GraphData): Graph {
     similar: table(count, simFrom, simTo, simVia),
     near: table(count, nearFrom, nearTo, nearVia),
     entries,
-    entryOf: { topic: topicOf, part: partOf, folder: folderOf_ },
+    entryOf: { topic: topicOf, part: partOf, folder: folderEntry },
   };
 }
 
@@ -320,7 +330,7 @@ export function viewOf(graph: Graph, options: GraphOptions): View {
   const x = Float64Array.from(graph.x);
   const y = Float64Array.from(graph.y);
   const candidate = new Uint8Array(count);
-  for (let i = 0; i < mapCount; i++) candidate[i] = pass[i]!;
+  for (let i = 0; i < mapCount; i++) if (graph.onMap[i]) candidate[i] = pass[i]!;
   if (options.hubs) {
     for (const hub of graph.hubs) {
       if (!pass[hub]) continue;

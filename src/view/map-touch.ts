@@ -37,7 +37,7 @@ export class MapTouch {
   showCard(graph: Graph, node: number): void {
     const path = graph.path[node]!;
     const topic = graph.entries.topic[graph.entryOf.topic[node]!]?.name ?? "";
-    const details = [folderOf(path), node < graph.mapCount ? topic : "Not on the map"].filter(Boolean).join(" · ");
+    const details = [folderOf(path), graph.onMap[node] ? topic : "Not on the map"].filter(Boolean).join(" · ");
     this.shownPath = path;
     this.card.show(path, graph.notes[node]!.title, details);
   }

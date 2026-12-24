@@ -27,6 +27,14 @@ export class Surroundings {
     this.host.glide(area);
   }
 
+  // Puts back the surroundings that the page had when it was left. No glide: the camera is put back as it was too.
+  restore(path: string): void {
+    if (!this.host.area(path)) return;
+    this.path = path;
+    this.host.showChip(noteTitle(path));
+    this.host.apply();
+  }
+
   end(): void {
     if (this.path === undefined) return;
     this.path = undefined;

@@ -1,6 +1,6 @@
 // The Topics page: the map of all notes, with links, similar notes, a filter, options, hover, previews and surroundings.
 // This file holds the state of the page and what it draws; the taps and the panels are in map-touch and map-panels.
-import { ItemView, Notice, type HoverParent, type HoverPopover, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Keymap, Notice, type HoverParent, type HoverPopover, type UserEvent, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import type KindredNotesPlugin from "../main";
 import { GRAPH_DEFAULTS, type GraphOptions } from "../settings-data";
 import { Camera, type Area, type Covered } from "./camera";
@@ -20,6 +20,7 @@ import { NARROW } from "./names";
 import { areaOf, entryMask, entryViewArea, FAR_AWAY, lightHover, listOf, maskOf, sceneOf, surroundMask, WHOLE } from "./map-scene";
 import { pageMessage } from "./page-message";
 import { Surroundings } from "./map-surround";
+import { pageStateOf, type PageState } from "./map-state";
 
 export const VIEW_MAP = "kindred-map";
 
@@ -48,6 +49,7 @@ export class MapView extends ItemView implements HoverParent {
   private started = false; // the first view is fitted
   private sized = false; // the camera has its size
   private styled = false;
+  private saved: PageState | undefined; // the state that Obsidian gave back, until the first view is there
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -112,6 +114,14 @@ export class MapView extends ItemView implements HoverParent {
     this.reload();
   }
 
+  // A click opens the note in the tab of this page, as Obsidian's own graph does. Cmd or the middle button: a new tab.
+  private openNote(path: string, event: UserEvent): void {
+    const file = this.app.vault.getFileByPath(path);
+    const newTab = Keymap.isModEvent(event) || (event instanceof MouseEvent && event.button === 1);
+    if (newTab || !file) this.plugin.openNote(path, event);
+    else void this.leaf.openFile(file);
+  }
+
   // Goes to a note and marks it.
   goTo(path: string): void {
     if (!this.scene) {
@@ -120,7 +130,7 @@ export class MapView extends ItemView implements HoverParent {
     }
     const { graph, view } = this.scene;
     const node = nodeOf(graph, path);
-    if (node === undefined || node >= graph.mapCount) {
+    if (node === undefined || !graph.onMap[node]) {
       new Notice("This note is not on the map.");
       return;
     }
@@ -179,7 +189,7 @@ export class MapView extends ItemView implements HoverParent {
     });
     this.panels.restoreOptions();
     this.touch = new MapTouch(el, this, this.app.workspace, this.app, this.leaf, {
-      open: (path, event) => this.plugin.openNote(path, event),
+      open: (path, event) => this.openNote(path, event),
       surroundings: (path) => this.surroundings.start(path),
     });
   }
@@ -340,10 +350,44 @@ export class MapView extends ItemView implements HoverParent {
   }
 
   // The first view fits the bulk of the notes. The few far away would make the map a small spot; "Show everything" keeps them.
+  // A page that comes back keeps its place instead.
   private fitFirst(): void {
     if (this.started || !this.sized || !this.scene) return;
-    this.camera.fit(areaOf(this.scene.view, this.scene.view.dots, FAR_AWAY), firstRoom(this.room()));
+    this.closeLegendOnPhone();
+    if (!this.saved?.camera) this.camera.fit(areaOf(this.scene.view, this.scene.view.dots, FAR_AWAY), firstRoom(this.room()));
     this.started = true;
+    this.applySaved();
+  }
+
+  // What the tab keeps: where the map is, the note of the surroundings and the question of the search.
+  getState(): PageState {
+    const question = this.controls?.search.getValue().trim() ?? "";
+    return { camera: this.started ? { ...this.camera.view } : undefined, surround: this.surroundings.path, question: question || undefined };
+  }
+
+  async setState(state: unknown, result: ViewStateResult): Promise<void> {
+    await super.setState(state, result);
+    this.saved = pageStateOf(state);
+    this.applySaved();
+  }
+
+  // Puts back what was saved, once the map is there. The search runs after the surroundings; its moving of the map is
+  // undone by the saved place, which is where the page was left.
+  private applySaved(): void {
+    const saved = this.saved;
+    if (!saved || !this.started || !this.scene) return;
+    this.saved = undefined;
+    if (saved.surround) this.surroundings.restore(saved.surround);
+    const place = () => {
+      if (!saved.camera) return;
+      this.camera.view = saved.camera;
+      this.redraw();
+    };
+    place();
+    if (saved.question) {
+      this.controls.search.setValue(saved.question);
+      void this.search.ask().then(place);
+    }
   }
 
   // When the plugin starts, Obsidian adds its styles only after the views that were open are back.
@@ -358,13 +402,18 @@ export class MapView extends ItemView implements HoverParent {
   }
 
   private glideTo(area: Area): void {
+    this.closeLegendOnPhone();
     this.touch.hidePreview();
     this.motion.glideTo(area);
   }
 
-  // What the controls and the bar of a phone hide. On a phone the list of groups would hide almost everything, so it closes.
-  private room(): Covered {
+  // On a phone the list of groups would hide almost everything the map shows, so it closes before the map moves.
+  private closeLegendOnPhone(): void {
     if (this.narrow()) this.openLegend(false);
+  }
+
+  // What the controls and the bar of a phone hide. Only read here: the list of groups is closed where the map moves.
+  private room(): Covered {
     return roomOf(this.contentEl, this.controls, this.groups.shown, this.containerEl.win);
   }
 
@@ -376,7 +425,7 @@ export class MapView extends ItemView implements HoverParent {
       scene: () => this.scene,
       hoverPath: () => this.hoverPath,
       setHover: (path) => this.setHover(path),
-      open: (path, event) => this.plugin.openNote(path, event),
+      open: (path, event) => this.openNote(path, event),
       stopGlide: () => this.motion.stop(),
       redraw: () => this.redraw(),
     });

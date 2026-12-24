@@ -21,7 +21,7 @@ export class TopicsData {
   sync(map: CurrentMap | undefined, edges: GraphEdges, options: GraphOptions): boolean {
     const remade = map !== this.map;
     if (!this.graph || remade || edges !== this.edges) {
-      this.graph = buildGraph({ map, edges, fact: (path) => this.fact(path) });
+      this.graph = buildGraph({ map, edges, fact: (path) => this.fact(path), empty: (path) => this.empty(path) });
       this.map = map;
       this.edges = edges;
       this.optionKey = "";
@@ -32,6 +32,14 @@ export class TopicsData {
       this.optionKey = key;
     }
     return remade;
+  }
+
+  // A note without text of its own: Obsidian finds nothing in it but the front matter. Only a note that Obsidian has read
+  // counts; one that is not read yet is a note of the map.
+  private empty(path: string): boolean {
+    const file = this.app.vault.getFileByPath(path);
+    const cache = file ? this.app.metadataCache.getFileCache(file) : null;
+    return !!cache && (cache.sections ?? []).every((section) => section.type === "yaml");
   }
 
   // Title and tags as Obsidian reads them: the tags of the note, with or without the front matter.
