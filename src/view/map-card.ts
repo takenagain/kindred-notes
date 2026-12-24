@@ -3,7 +3,6 @@ import { setIcon } from "obsidian";
 
 export class MapCard {
   private readonly el: HTMLElement;
-  private path = "";
 
   constructor(
     parent: HTMLElement,
@@ -13,12 +12,7 @@ export class MapCard {
     this.el.hide();
   }
 
-  get shown(): boolean {
-    return this.el.isShown();
-  }
-
   show(path: string, title: string, details: string): void {
-    this.path = path;
     this.el.empty();
     const text = this.el.createDiv({ cls: "kindred-card-text" });
     text.createDiv({ cls: "kindred-title", text: title });
@@ -30,12 +24,7 @@ export class MapCard {
   }
 
   hide(): void {
-    this.path = "";
     this.el.hide();
-  }
-
-  get note(): string {
-    return this.path;
   }
 }
 
@@ -55,7 +44,7 @@ export class SurroundChip {
   show(title: string): void {
     this.el.empty();
     this.el.createSpan({ cls: "kindred-chip-title", text: `Around ${title}` });
-    const close = this.el.createEl("button", { cls: "clickable-icon kindred-chip-close", attr: { "aria-label": "Show everything" } });
+    const close = this.el.createEl("button", { cls: "clickable-icon kindred-chip-close", attr: { "aria-label": "End surroundings" } });
     setIcon(close, "x");
     close.addEventListener("click", () => this.end());
     this.el.show();
