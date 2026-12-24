@@ -1,5 +1,5 @@
 // The map of all notes: similar notes lie near each other, groups have names.
-import { debounce, ItemView, Platform, SearchComponent, setIcon, setTooltip, type WorkspaceLeaf } from "obsidian";
+import { debounce, ItemView, Notice, Platform, SearchComponent, setIcon, setTooltip, type WorkspaceLeaf } from "obsidian";
 import type KindredNotesPlugin from "../main";
 import { noteTitle } from "../text/prepare";
 import { between, Camera, type Area, type Covered, type View } from "./camera";
@@ -95,12 +95,17 @@ export class MapView extends ItemView {
   }
 
   // Goes to a note and marks it.
-  goTo(path: string | undefined): void {
-    this.wanted = path;
-    const dot = path === undefined ? undefined : this.places.get(path);
-    if (!dot) return;
-    this.wanted = undefined;
-    if (this.scene.lit && !this.scene.lit.has(dot)) this.pick(-1);
+  goTo(path: string): void {
+    this.wanted = this.drawn ? undefined : path;
+    if (this.wanted) return; // "reload" comes back to it
+    const dot = this.places.get(path);
+    if (!dot) {
+      new Notice("This note is not on the map.");
+      return;
+    }
+    const { lit } = this.scene;
+    // Without results yet, a search would later move the map away from the note.
+    if (lit ? !lit.has(dot) : this.search.getValue()) this.pick(-1);
     this.choose(dot);
     this.glideTo({ left: dot.x - AROUND, right: dot.x + AROUND, top: dot.y - AROUND, bottom: dot.y + AROUND });
   }
@@ -136,7 +141,10 @@ export class MapView extends ItemView {
       setTooltip(b, label);
       b.addEventListener("click", action);
     };
-    icon("locate-fixed", "Go to the open note", () => this.goTo(this.app.workspace.getActiveFile()?.path));
+    icon("locate-fixed", "Go to the open note", () => {
+      const file = this.app.workspace.getActiveFile();
+      if (file) this.goTo(file.path);
+    });
     icon("maximize", "Show everything", () => {
       if (!this.question) this.pick(-1);
       this.glideTo(WHOLE);

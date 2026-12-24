@@ -40,9 +40,15 @@ class Signal {
   emit(): void {
     for (const listener of [...this.listeners]) listener();
   }
+
+  // Nobody is told anything any more.
+  close(): void {
+    this.listeners.clear();
+  }
 }
 
 const QUIET_MS = 30_000; // an edited note is computed when it has been left alone for this long
+const AGAIN_MS = 5 * 60_000; // after a failure
 const SHOW_EVERY_MS = 5_000; // during the first run, the views get the notes that are done so far
 
 export class Core {
@@ -58,6 +64,7 @@ export class Core {
   private readonly edited = new Map<string, number>(); // path and time of the last edit
   private renamed: [from: string, to: string][] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private again: ReturnType<typeof setTimeout> | undefined;
   private loading: Promise<void> | undefined;
   private last: Promise<void> = Promise.resolve();
   private drawn: { map: CurrentMap | undefined; places: Map<string, MapNote> } | undefined;
@@ -82,9 +89,12 @@ export class Core {
     };
   }
 
-  // Reads the index. Only the first call does it.
+  // Reads the index. Only the first call does it, unless that failed.
   load(): Promise<void> {
-    return (this.loading ??= this.refresh());
+    return (this.loading ??= this.refresh().catch((e: unknown) => {
+      this.loading = undefined;
+      throw e;
+    }));
   }
 
   get isLoaded(): boolean {
@@ -97,17 +107,19 @@ export class Core {
   }
 
   // Compares all notes with the index, computes what is missing, and makes the map when it is out of date.
-  async update(): Promise<void> {
-    await this.load();
-    await this.work(async () => {
+  update(): Promise<void> {
+    return this.work(async () => {
+      await this.load();
       await this.indexer.scan();
       if (this.maps.isOld()) await this.makeMap();
     });
   }
 
-  async updateMap(): Promise<void> {
-    await this.load();
-    await this.work(() => this.makeMap());
+  updateMap(): Promise<void> {
+    return this.work(async () => {
+      await this.load();
+      await this.makeMap();
+    });
   }
 
   // Also for new and deleted notes.
@@ -180,6 +192,9 @@ export class Core {
   close(): void {
     this.closed = true;
     clearTimeout(this.timer);
+    clearTimeout(this.again);
+    this.changed.close();
+    this.progress.close();
   }
 
   private draw(): NonNullable<Core["drawn"]> {
@@ -217,7 +232,7 @@ export class Core {
     await this.maps.build();
   }
 
-  // One after the other. A task never fails: what went wrong is in the status.
+  // One after the other. A task never fails: what went wrong is in the status, and later everything is checked again.
   private work(task: () => Promise<void>): Promise<void> {
     return (this.last = this.last.then(() => this.run(task)));
   }
@@ -231,6 +246,8 @@ export class Core {
       if (this.closed) return;
       problem = e instanceof Error ? e.message : String(e);
       console.error("Kindred Notes:", e);
+      clearTimeout(this.again);
+      this.again = setTimeout(() => void this.update(), AGAIN_MS);
     }
     this.say({ work: "none", done: 0, total: 0, problem });
     this.changed.emit();

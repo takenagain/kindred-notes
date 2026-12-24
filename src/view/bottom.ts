@@ -60,7 +60,7 @@ export class BottomLists {
       this.lists.delete(view);
     }
     for (const view of views) {
-      if (!view.file) continue;
+      if (!view.file || !view.contentEl.isShown()) continue; // a tab in the background gets its list when it is opened
       const place = view.getMode() === "preview" ? readerOf(view).footer?.el : view.contentEl.querySelector(".markdown-source-view .cm-sizer");
       if (!place) continue;
       let list = this.lists.get(view);

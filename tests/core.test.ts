@@ -113,6 +113,52 @@ describe("on the computer that keeps the index", () => {
     expect(c.index.size).toBe(4);
   });
 
+  test("after a failure everything is checked again some minutes later", async () => {
+    const c = core();
+    await c.update();
+    vault.notes.set("sport/Run.md", "rye flour");
+    vault.notes.delete("recipes/Pie.md");
+    c.noteEdited("sport/Run.md");
+    c.noteEdited("recipes/Pie.md");
+    model.error = "the worker stopped";
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(c.status.problem).toBe("the worker stopped");
+    model.error = undefined;
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(c.status.problem).toBe("");
+    expect(c.index.get("recipes/Pie.md")).toBeUndefined();
+    expect(c.index.related("sport/Run.md", 1)[0]!.path).toBe("food/Rye.md");
+  });
+
+  test("a disk that fails once does not end everything", async () => {
+    await core().update();
+    const c = core();
+    const stat = disk.stat.bind(disk);
+    disk.stat = () => Promise.reject(new Error("busy"));
+    await expect(c.search("rye", 5)).rejects.toThrow("busy");
+    await c.update();
+    expect(c.status.problem).toBe("busy");
+    disk.stat = stat;
+    expect(await c.search("rye", 5)).not.toEqual([]);
+  });
+
+  test("after closing nobody is told anything", async () => {
+    const c = core();
+    let closed = false;
+    const late: string[] = [];
+    c.changed.on(() => closed && late.push("changed"));
+    c.progress.on(() => {
+      if (closed) late.push(c.status.work);
+      else if (c.status.work === "computing") {
+        closed = true;
+        c.close();
+      }
+    });
+    await c.update();
+    expect(closed).toBe(true);
+    expect(late).toEqual([]);
+  });
+
   test("nothing happens after closing", async () => {
     const c = core();
     await c.update();
