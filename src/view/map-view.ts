@@ -101,7 +101,11 @@ export class MapView extends ItemView {
     this.registerEvent(app.workspace.on("css-change", () => this.restyle()));
     this.register(core.changed.on(() => this.reload()));
     this.register(core.progress.on(() => this.tell()));
-    this.register(() => this.motion.cancel());
+    this.register(() => {
+      this.motion.cancel();
+      // An empty canvas gives its memory back now, and not at some later time.
+      this.canvas.width = this.canvas.height = 0;
+    });
     this.register(() => this.touch.hidePreview());
     this.restyle();
     this.reload();

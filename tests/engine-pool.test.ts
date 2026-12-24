@@ -127,6 +127,22 @@ describe("the pool", () => {
     expect(FakeWorker.all).toHaveLength(2);
   });
 
+  test("ends the workers at once when it is told to rest, but not in the middle of work", async () => {
+    const e = engine();
+    e.rest();
+    const first = e.embed(["a"]);
+    e.rest();
+    await vi.advanceTimersByTimeAsync(100);
+    await first;
+    expect(FakeWorker.all[0]!.ended).toBe(false);
+    e.rest();
+    expect(FakeWorker.all[0]!.ended).toBe(true);
+    const again = e.embed(["b"]);
+    await vi.advanceTimersByTimeAsync(100);
+    await again;
+    expect(FakeWorker.all).toHaveLength(2);
+  });
+
   test("an error reaches the caller and the pool goes on", async () => {
     const e = engine(1);
     FakeWorker.failWith = "out of memory";

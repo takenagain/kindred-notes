@@ -76,8 +76,10 @@ export function leanGraph(renderer: unknown, small: boolean): void {
   const { initGraphics, destroyGraphics, setData, setRenderOptions } = graph;
   let parts: LightParts | undefined;
   let use = false;
+  let page: HTMLCanvasElement | undefined;
 
   graph.initGraphics = (canvas) => {
+    page = canvas;
     if (small) withoutSmoothing(canvas);
     initGraphics.call(graph, canvas);
     try {
@@ -88,6 +90,9 @@ export function leanGraph(renderer: unknown, small: boolean): void {
     }
   };
   graph.destroyGraphics = () => {
+    // An empty canvas gives its memory back now, and not at some later time.
+    if (page) page.width = page.height = 0;
+    page = undefined;
     destroyGraphics.call(graph);
     parts?.destroy();
     parts = undefined;

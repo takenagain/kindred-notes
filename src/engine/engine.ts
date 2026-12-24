@@ -72,6 +72,13 @@ export class Engine {
     return this.add({ type: "near", vectors, count }, false);
   }
 
+  // Ends the workers now instead of later, unless there is work.
+  rest(): void {
+    if (this.waiting || this.queue.length > 0 || this.members.some((m) => m.jobs.length > 0)) return;
+    clearTimeout(this.idle);
+    for (const member of [...this.members]) this.drop(member);
+  }
+
   close(): void {
     this.closed = true;
     clearTimeout(this.idle);
@@ -107,9 +114,7 @@ export class Engine {
       void this.run(free);
     }
     if (this.members.every((m) => m.jobs.length === 0)) {
-      this.idle = setTimeout(() => {
-        for (const member of [...this.members]) this.drop(member, new Error("The worker was idle."));
-      }, this.options.idleMs);
+      this.idle = setTimeout(() => this.rest(), this.options.idleMs);
     }
   }
 

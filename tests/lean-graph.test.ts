@@ -237,7 +237,7 @@ class Renderer {
 }
 
 // The canvas of the graph: it gives back what the graph asks for. The shapes are drawn on canvases too.
-const canvas = () => ({ getContext: (_kind: string, attributes: unknown) => attributes }) as unknown as HTMLCanvasElement;
+const canvas = () => ({ width: 800, height: 600, getContext: (_kind: string, attributes: unknown) => attributes }) as unknown as HTMLCanvasElement;
 const pen = { beginPath: () => undefined, arc: () => undefined, moveTo: () => undefined, lineTo: () => undefined, fill: () => undefined, rect: () => undefined, fillStyle: "" };
 
 const FEW = { notes: ["a", "b"], links: 1 };
@@ -460,6 +460,22 @@ describe("the page", () => {
     renderer.frame();
     expect((renderer.nodes[0]!.circle as unknown as Sprite).texture).not.toBe(first[0]);
     expect(renderer.nodes[0]!.circle).toMatchObject({ destroyed: 0 });
+  });
+
+  test("empties its canvas before Obsidian lets go of it, because its memory comes back late otherwise", () => {
+    const renderer = new Renderer();
+    const sizes: number[][] = [];
+    const own = canvas();
+    const { destroyGraphics } = renderer;
+    renderer.destroyGraphics = () => {
+      sizes.push([own.width, own.height]);
+      destroyGraphics.call(renderer);
+    };
+    leanGraph(renderer, false);
+    renderer.initGraphics(own);
+    expect([own.width, own.height]).toEqual([800, 600]);
+    renderer.destroyGraphics();
+    expect(sizes).toEqual([[0, 0]]);
   });
 
   test("leaves Pixi as it was for everyone else", () => {

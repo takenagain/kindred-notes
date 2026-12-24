@@ -24,7 +24,10 @@ const PLACED = "kindred-notes-placed";
 
 const START_MS = 2_000; // after the app is ready: first the app, then the index
 const LOOK_AGAIN_MS = 60_000;
+// A worker with the model takes about 55 MB. On a phone or a tablet it ends sooner; the next search then takes a moment
+// longer, because the model is read again.
 const IDLE_MS = 60_000;
+const IDLE_SMALL_MS = 15_000;
 const LARGE_WORK = 50; // notes: less is not worth a message
 const GRAPH_SAVE_MS = 500; // options of the Topics page are saved this long after the last change
 
@@ -51,7 +54,7 @@ export default class KindredNotesPlugin extends Plugin {
           throw new Error(`The file ${MODEL} is missing in the folder of this plugin. If this device got the plugin through sync, sync again.`);
         }),
       maxWorkers: Platform.isMobile ? 1 : 4,
-      idleMs: IDLE_MS,
+      idleMs: Platform.isMobile ? IDLE_SMALL_MS : IDLE_MS,
       graphics: Platform.isDesktopApp,
     });
     const included = (path: string): boolean => !isInside(path, this.settings.leaveOut);
@@ -318,7 +321,11 @@ export default class KindredNotesPlugin extends Plugin {
     this.bottom.update();
     this.connectAgents();
     this.registerInterval(window.setInterval(() => this.lookAgain(), LOOK_AGAIN_MS));
-    this.registerDomEvent(document, "visibilitychange", () => this.lookAgain());
+    this.registerDomEvent(document, "visibilitychange", () => {
+      // iOS ends the apps in the background that take the most memory, and lets no timer run there.
+      if (Platform.isMobile && document.visibilityState === "hidden") this.engine.rest();
+      this.lookAgain();
+    });
     if (this.app.loadLocalStorage(PLACED) !== "yes") {
       await workspace.ensureSideLeaf(VIEW_RELATED, "right", { active: false, reveal: false });
       this.app.saveLocalStorage(PLACED, "yes");
