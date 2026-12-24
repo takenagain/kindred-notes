@@ -3,3 +3,5 @@ main.js
 coverage/
 *.log
 __pycache__/
+data.json
+.DS_Store

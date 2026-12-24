@@ -135,6 +135,32 @@ becomes 2, so the map is made once again after the update.
 | `src/view/map-view.ts`, `map-picture.ts` | lines, arrows, highlight, menu, preview; split when a file grows past 400 lines |
 | `src/settings-data.ts` | `graph: GraphOptions` with checks for values from outside |
 
+## Memory of the Links mode
+
+Obsidian's code draws every dot, line, arrow and title as an object of PixiJS with its own shape or its own picture.
+In the iPad's engine with 3,300 notes that is close to 500 MB, about 180 MB of it is never given back after the page
+is closed, and moving over all titles brings the app to 1.4 GB, near the point where iPadOS ends it.
+`src/view/lean-graph.ts` changes what Obsidian's code gets when it asks PixiJS for a part, on the renderer of our own
+page only:
+
+- One shared picture for all dots and one for all arrows. The cause of the memory that stayed was a shape per dot with
+  buffers of its own.
+- A line is one object instead of two; there are no arrows while arrows are off.
+- A title has a picture only while it is in view, and a number of them are kept for the way back (100 on tablets and
+  phones, 400 on a computer).
+- On tablets and phones the page has no smoothing by the graphics chip, which would take about 140 MB. The picture of
+  a line has soft edges instead. Titles have half the pixels per side while the graph is zoomed out.
+- On close, the pictures and the canvas are given back.
+
+If a part is asked for something it does not know, because Obsidian changed, the light parts are taken away and
+Obsidian draws with its own. Measured in the iPad's engine (web process after garbage collection): opening adds 117 MB
+instead of 460 to 500; after moving over all titles 595 instead of 1,421 in total; after closing twice 454 instead of
+804; a frame takes 7 ms instead of 17 with the whole graph in view. With 10,000 notes and 40,000 links the highest
+value is 662 MB instead of 2,461.
+
+Rejected: ending Obsidian's drawing and writing an own one (never quite the same), fewer dots or titles (visible), a
+limit on the pixels of the page (blurred on a tablet).
+
 ## Checks
 
 - Unit tests first for every module without Obsidian. 10,000 random tables survive encode and decode; damaged files are

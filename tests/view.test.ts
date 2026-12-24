@@ -183,7 +183,7 @@ describe("the name of a group", () => {
   test("is one word while the whole map is as narrow as a phone", () => {
     expect(groupLabel("Kubernetes, Docker, proxmox", 390)).toBe("Kubernetes");
     expect(groupLabel("Kubernetes, Docker, proxmox", 800)).toBe("Kubernetes, Docker, proxmox");
-    expect(groupLabel("Postgrad MSc", 390)).toBe("Postgrad MSc");
+    expect(groupLabel("Garden tools", 390)).toBe("Garden tools");
   });
 });
 

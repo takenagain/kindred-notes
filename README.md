@@ -27,25 +27,43 @@ and similar notes again, with the similar pairs of folders that are left out or 
 With 3,300 notes, the first index takes about a minute on an M2 Max with its graphics chip, and about seven minutes
 without it. After that, only what changes is computed, half a minute after the last edit of a note.
 
+## Memory on tablets and phones
+
+iPadOS ends an app that uses too much memory, so the plugin keeps its share small. The Links page has the look and the
+controls of Obsidian's graph and is drawn by it, but its dots, lines and labels are made of lighter parts, and they are
+given back when the page closes. In a test with 3,300 notes, the page needs about a quarter of the memory of
+Obsidian's own, and a frame half the time. What a tablet or a phone does differently from a computer:
+
+- Lines have no extra smoothing by the graphics chip, so thin lines look a little softer.
+- The graph keeps up to 100 titles outside the screen ready, a computer 400. When you move far, titles are drawn again.
+- The search needs about 55 MB while it is loaded. It goes 15 seconds after the last question, or at once when you leave
+  the app; a computer waits a minute. The next search then takes a tenth of a second longer.
+
 ## Install
 
-Copy these files into the folder `.obsidian/plugins/kindred-notes/` of your vault, then switch the plugin on in
-Obsidian's settings:
+The plugin is not in Obsidian's plugin list. There are two ways to get it:
 
-- `main.js`, `manifest.json` and `styles.css` from `npm run build`
-- `model/leaf-ir-256.bin`
+- With [BRAT](https://github.com/TfTHacker/obsidian42-brat): run its command "Add a beta plugin for testing" with
+  `takenagain/kindred-notes`. BRAT also brings new versions.
+- By hand: copy `main.js`, `manifest.json` and `styles.css` of the
+  [latest release](https://github.com/takenagain/kindred-notes/releases/latest) into the folder
+  `.obsidian/plugins/kindred-notes/` of your vault.
 
-Your sync has to include the folder `.obsidian/plugins/`. On the other devices, sync first and then switch the plugin
-on there.
+Either way, copy the model once: [`model/leaf-ir-256.bin`](model/leaf-ir-256.bin) (24 MB, with its own
+[licence](model/LICENSE)) goes into the same folder. Then switch the plugin on in Obsidian's settings.
+
+Do this on the computer that keeps the index. Your sync has to include the folder `.obsidian/plugins/`: it carries the
+model and the index to the other devices. There, sync first and then switch the plugin on.
 
 ## Graph
 
 The page has two modes, switched with the buttons at the top left. The mode used last on a device opens first, Links
 the first time.
 
-- **Links** is Obsidian's own graph page, with its filters, groups, display, forces and time-lapse. The plugin only
-  opens it. It works with the core plugin "Graph view" switched off as well: the settings then come from the vault's
-  `graph.json`. If a future Obsidian does not offer its graph to other plugins, the page says so, and Topics still works.
+- **Links** is Obsidian's own graph page, with its filters, groups, display, forces and time-lapse. The plugin opens it
+  and gives it lighter parts to draw with. It works with the core plugin "Graph view" switched off as well: the settings
+  then come from the vault's `graph.json`. If a future Obsidian does not offer its graph to other plugins, the page says
+  so, and Topics still works.
 - **Topics** colours the notes by topic, by smaller topic or by folder. A line is a link, with an arrow from the note
   that has the link to the note it points to. Similar notes are thin lines without arrows. The first view leaves room
   for the controls, so no name lies under them. The search field at the top right lights the notes that answer a
