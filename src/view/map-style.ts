@@ -6,7 +6,7 @@ export interface Style {
   ground: string; // background: the gap around dots, the hollow of a folder note
   text: string;
   muted: string;
-  faint: string; // lines
+  faint: string; // lines, the colour of Obsidian's graph lines
   accent: string; // links going out of the hovered note
   font: string;
 }
@@ -23,7 +23,7 @@ export function readStyle(canvas: HTMLCanvasElement): Style | undefined {
     ground: value("--background-primary"),
     text: value("--text-normal"),
     muted: value("--text-muted"),
-    faint: value("--background-modifier-border-hover") || value("--text-faint"),
+    faint: value("--graph-line") || value("--text-faint"), // the lines: Obsidian's own colour for its graph
     accent: value("--interactive-accent"),
     font: css.fontFamily || "sans-serif",
   };
