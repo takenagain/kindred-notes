@@ -1,4 +1,4 @@
-import { App, ItemView, Keymap, Notice, Platform, Plugin, TFile, type EventRef, type Events, type Menu, type TAbstractFile, type UserEvent, type Workspace, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Keymap, Notice, Platform, Plugin, TFile, type App, type EventRef, type Events, type Menu, type TAbstractFile, type UserEvent, type Workspace, type WorkspaceLeaf } from "obsidian";
 import workerSource from "worker-source";
 import { Core } from "./core";
 import { Engine, type WorkerLike } from "./engine/engine";
