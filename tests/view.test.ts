@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { arrange, placeLabels, shorten } from "../src/view/arrange";
 import { between, Camera } from "../src/view/camera";
 import { chooseNames } from "../src/view/names";
+import { folderOf } from "../src/view/words";
 
 const scores = [0.8, 0.75, 0.7, 0.6, 0.55, 0.5, 0.45, 0.4];
 const alike = (i: number, j: number) => (i % 2 === j % 2 ? 0.9 : 0.1);
@@ -157,5 +158,14 @@ describe("names on the map", () => {
     const shown = chooseNames([name("edge", 5, 100, true), name("outside", 900, 100, true)], box);
     expect(shown.map((n) => n.text)).toEqual(["edge"]);
     expect(shown[0]!.x).toBeGreaterThanOrEqual(30);
+  });
+});
+
+describe("the folder of a note", () => {
+  test("is written with its last two names, which say the most", () => {
+    expect(folderOf("a.md")).toBe("");
+    expect(folderOf("food/a.md")).toBe("food");
+    expect(folderOf("food/recipes/a.md")).toBe("food / recipes");
+    expect(folderOf("work/tools/containers/linux/a.md")).toBe("… / containers / linux");
   });
 });

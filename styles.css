@@ -21,6 +21,11 @@
 }
 
 /* Shared pieces */
+/* Obsidian shows the label of everything as a tooltip. These labels are for screen readers. */
+.kindred-graph svg,
+.kindred-map canvas {
+  --no-tooltip: true;
+}
 .kindred-dot {
   flex: none;
   width: 10px;
@@ -164,6 +169,7 @@
 }
 .kindred-row .tree-item-flair {
   color: var(--text-muted);
+  line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
 .kindred-passage {
@@ -174,6 +180,7 @@
   font-size: var(--font-ui-smaller);
   line-height: var(--line-height-normal);
   overflow-wrap: anywhere;
+  white-space: pre-line;
   user-select: text;
   -webkit-user-select: text;
 }
@@ -191,11 +198,15 @@
 
 /* List at the bottom of a note */
 .kindred-bottom {
-  max-width: var(--file-line-width);
-  margin: var(--size-4-8) auto 0;
+  min-width: 0;
+  margin: var(--size-4-8) 0;
   padding-top: var(--size-4-4);
   border-top: 1px solid var(--background-modifier-border);
   font-family: var(--font-interface);
+}
+/* Without backlinks below the text, Obsidian leaves room there to scroll past the end. The list takes that place. */
+.markdown-source-view.mod-cm6 .cm-sizer:not(.has-backlinks):has(> .kindred-bottom) > .cm-contentContainer > .cm-content {
+  padding-bottom: 0;
 }
 .kindred-bottom-heading {
   margin-bottom: var(--size-4-2);

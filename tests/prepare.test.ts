@@ -44,13 +44,13 @@ describe("splitting", () => {
     const long = "word ".repeat(60).trim();
     const s = split(`# One\nshort\n## Two\n${long}\n## Three\n${long}`);
     expect(s.map((x) => [x.line, x.heading])).toEqual([[0, "One"], [4, "One > Three"]]);
-    expect(s[0]!.text).toBe(`short Two. ${long}`);
+    expect(s[0]!.text).toBe(`short\nTwo.\n${long}`);
   });
 
   test("no section is longer than 1,000 characters, also without spaces to cut at", () => {
     const s = split(`${"abc ".repeat(700)}\n${"z ".repeat(900)}`);
     expect(Math.max(...s.map((x) => x.text.length))).toBeLessThanOrEqual(1000);
-    expect(s.map((x) => x.text).join(" ").replace(/ /g, "").length).toBe(2100 + 900);
+    expect(s.map((x) => x.text).join(" ").replace(/\s/g, "").length).toBe(2100 + 900);
   });
 
   test("repeated lines are left out, whatever their numbers are", () => {

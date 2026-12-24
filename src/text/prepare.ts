@@ -104,7 +104,7 @@ export function splitSections(lines: Line[], isRepeated: (key: string) => boolea
   let headingLine = -1; // the heading right above, when no text came after it yet
 
   const flush = (): void => {
-    if (parts.length > 0) sections.push({ line: start, heading, text: parts.join(" ") });
+    if (parts.length > 0) sections.push({ line: start, heading, text: parts.join("\n") });
     parts = [];
     size = 0;
   };
@@ -148,7 +148,7 @@ export function splitSections(lines: Line[], isRepeated: (key: string) => boolea
   const last = sections[sections.length - 1];
   const before = sections[sections.length - 2];
   if (last && before && last.text.length < SHORT_REST) {
-    before.text += ` ${last.text}`;
+    before.text += `\n${last.text}`;
     sections.pop();
   }
   return sections.slice(0, MAX_SECTIONS);

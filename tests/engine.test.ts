@@ -24,6 +24,11 @@ describe("tokenizer", () => {
   });
 });
 
+test("a line break separates words like a space", () => {
+  const tokenizer = Tokenizer.fromModelFile(file);
+  expect([...tokenizer.encode("flour\nand water")]).toEqual([...tokenizer.encode("flour and water")]);
+});
+
 describe.each(["plain", "relaxed"] as const)("encoder with the %s kernel", (kind) => {
   let encoder: Encoder;
   beforeAll(async () => {
