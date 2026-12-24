@@ -2,9 +2,10 @@ import { describe, expect, test } from "vitest";
 import { neighbours } from "../src/map/neighbours";
 import { findGroups, linksFrom, mergeSmall } from "../src/map/groups";
 import { layout, random } from "../src/map/layout";
-import { chooseColours, COLOURS, matchGroups } from "../src/map/colours";
+import { areApart, chooseColours, COLOURS, matchGroups } from "../src/map/colours";
 import { Namer } from "../src/map/names";
 import { buildMap } from "../src/map/build";
+import { repoFile } from "./helpers";
 
 const D = 256;
 
@@ -159,7 +160,7 @@ describe("colours", () => {
   test("groups side by side get colours that are easy to tell apart", () => {
     const touching = Array.from({ length: 12 }, (_, i) => Array.from({ length: 12 }, (_, j) => (Math.abs(i - j) === 1 ? 1 : 0)));
     const colours = chooseColours(touching, []);
-    for (let i = 1; i < 12; i++) expect(COLOURS.apart(colours[i - 1]!, colours[i]!)).toBe(true);
+    for (let i = 1; i < 12; i++) expect(areApart(colours[i - 1]!, colours[i]!)).toBe(true);
   });
 
   test("a group keeps the colour it had", () => {
@@ -249,4 +250,9 @@ describe("names", () => {
     expect(new Set(namer.names(2)).size).toBe(2);
     expect(namer.names(2).every((n) => n.length > 0)).toBe(true);
   });
+});
+
+test("the style sheet has a colour for every group in both themes", () => {
+  const css = repoFile("styles.css").toString();
+  for (let i = 0; i < COLOURS; i++) expect(css.match(new RegExp(`--kindred-${i}: #[0-9a-f]{6};`, "g"))).toHaveLength(2);
 });

@@ -25,9 +25,9 @@ export function finderFor(core: Core): Finder {
   return {
     search: async (query, limit, accept) => describe(await core.search(query, limit, accept)),
     related: async (path, limit, accept) => {
-      await core.load();
-      const entry = core.index.get(path);
-      return entry ? describe(core.index.relatedTo(entry, limit, accept)) : [];
+      let last: Hit[] = [];
+      await core.related(path, limit, (hits) => (last = hits), accept);
+      return describe(last);
     },
   };
 }

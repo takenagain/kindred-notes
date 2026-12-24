@@ -16,7 +16,7 @@ function core(options: { keepsIndex?: boolean } = {}): Core {
     question: (text: string) => model.question(text),
     map: async (input: MapInput) => buildMap(input),
   };
-  const made = new Core({ files: disk, folder: "x", vault, engine, keepsIndex: () => options.keepsIndex ?? true, onMap: (path) => !path.startsWith("recipes/"), pause: () => Promise.resolve() });
+  const made = new Core({ files: disk, folder: "x", vault, engine, keepsIndex: () => options.keepsIndex ?? true, onMap: (path) => !path.startsWith("recipes/"), linksFrom: (path) => (path === "food/food.md" ? ["food/Bread.md"] : []), pause: () => Promise.resolve() });
   cores.push(made);
   return made;
 }
@@ -150,6 +150,17 @@ describe("questions", () => {
     expect((await c.search("rye flour", 2)).map((h) => h.path)[0]).toBe("food/Rye.md");
     expect(await c.search("  ", 2)).toEqual([]);
     expect((await c.search("flour", 5, (p) => p.startsWith("recipes/"))).map((h) => h.path)).toEqual(["recipes/Pie.md"]);
+  });
+
+  test("a note that is only a list gives what the notes in its list are related to", async () => {
+    vault.notes.set("food/food.md", "%% folder:start %%\n- [[Bread]]\n%% folder:end %%");
+    const c = core();
+    await c.update();
+    const answers: string[][] = [];
+    await c.related("food/food.md", 3, (hits) => answers.push(hits.map((h) => h.path)));
+    expect(answers).toHaveLength(1);
+    expect(answers[0]![0]).toBe("food/Rye.md");
+    expect((await finderFor(c).related("food/food.md", 3, () => true)).map((f) => f.path)).toEqual(answers[0]);
   });
 
   test("the passage that matched, with its heading and line", async () => {

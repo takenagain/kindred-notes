@@ -31,14 +31,29 @@ const DRAWING_TEXT = /^#+ Text Elements[^\S\n]*\n([\s\S]*?)(?=^#+ (?:Embedded Fi
 const DATE_TITLE = /^[\d\s._:/-]{6,}$|^\d{4}-\d\d-\d\d/;
 const MONTH = /^(?:January|February|March|April|May|June|July|August|September|October|November|December)$/;
 
+// "https://site.org/2024/how-to-bake-bread-5bcb80de" says "how to bake bread".
+function wordsOfAddress(address: string): string {
+  const parts = address.replace(/^https?:\/\/[^/]*/, "").replace(/[?#].*/, "").split("/");
+  for (const part of parts.reverse()) {
+    const found = part
+      .replace(/\.\w{2,5}$/, "")
+      .split(/[-_+]|%20/)
+      .filter((word) => /^(?:\p{L}{2,}|\d{1,4})$/u.test(word));
+    if (found.filter((word) => /^\p{L}{2}/u.test(word)).length > 1) return ` ${found.join(" ")} `;
+  }
+  return " ";
+}
+
 function clean(line: string): string {
   const text = line
     .replace(/!\[\[[^\]]*\]\]/g, " ")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, (_all, target: string) => target.split("/").pop()!.replace(/#/g, " "))
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/<(https?:\/\/[^>\s]+)>/g, " $1 ")
     .replace(/<[^>\n]{1,300}>/g, " ")
-    .replace(/https?:\/\/\S+|data:\S+/g, " ")
+    .replace(/data:\S+/g, " ")
+    .replace(/https?:\/\/\S+/g, wordsOfAddress)
     .replace(/\S{60,}/g, " ")
     .replace(/^\s*(?:>\s*)*(?:[-*+]\s+(?:\[.\]\s*)?|\d+[.)]\s+)?/, "")
     .replace(/[*_`~|=]+/g, " ")

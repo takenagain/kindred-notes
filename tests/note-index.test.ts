@@ -99,3 +99,23 @@ describe("search", () => {
     expect(new NoteIndex().search(axis({ 0: 1 }), "x", 5)).toEqual([]);
   });
 });
+
+test("likeness of two notes is the score that one has in the list of the other", () => {
+  const index = new NoteIndex();
+  for (const [path, parts] of [["a.md", { 0: 1 }], ["b.md", { 0: 1, 1: 0.4 }], ["c.md", { 2: 1 }]] as const) index.set(entry(path, [axis(parts)]));
+  const hit = index.related("a.md", 5).find((h) => h.path === "b.md")!;
+  expect(index.likeness("a.md", "b.md")).toBeCloseTo(hit.score, 5);
+  expect(index.likeness("a.md", "a.md")).toBeCloseTo(1, 5);
+  expect(index.likeness("a.md", "gone.md")).toBe(0);
+});
+
+test("a list of notes is related to what its notes are related to, without those notes", () => {
+  const index = new NoteIndex();
+  const notes: [string, Record<number, number>][] = [["bread/Rye.md", { 0: 1 }], ["bread/Wheat.md", { 1: 1 }], ["food/Oven.md", { 0: 1, 1: 1 }], ["run/Shoes.md", { 5: 1 }]];
+  for (const [path, parts] of notes) index.set(entry(path, [axis(parts)]));
+  const hits = index.relatedToAll(["bread/Rye.md", "bread/Wheat.md", "gone.md"], "bread/bread.md", 5);
+  expect(hits.map((h) => h.path)[0]).toBe("food/Oven.md");
+  expect(hits.map((h) => h.path)).not.toContain("bread/Rye.md");
+  expect(index.relatedToAll([], "bread/bread.md", 5)).toEqual([]);
+  expect(index.relatedToAll(["bread/Rye.md"], "food/Oven.md", 5).map((h) => h.path)).not.toContain("food/Oven.md");
+});

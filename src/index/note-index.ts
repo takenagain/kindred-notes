@@ -15,6 +15,7 @@ const WORD_WEIGHT = 0.15;
 
 interface Ranking {
   notes: NoteEntry[]; // the ones that can be found
+  places: Map<string, number>; // path to place in "notes"
   vectors: Float32Array; // one row per note, length 1
   mean: Float32Array;
   folderMean: Float32Array;
@@ -129,10 +130,28 @@ export class NoteIndex {
     if (entry.lines.length === 0) return [];
     const r = this.rank();
     const content = this.content(entry, r);
-    const vector = this.withFolder(content, entry.path, r);
+    return this.nearest(this.withFolder(content, entry.path, r), content, limit, (path) => path !== entry.path && accept(path));
+  }
+
+  // For a note that is only a list of other notes: what those are related to, without them.
+  relatedToAll(paths: string[], list: string, limit: number, accept: (path: string) => boolean = () => true): Hit[] {
+    const r = this.rank();
+    const own = new Set([list, ...paths]);
+    const mean = new Float32Array(DIMENSIONS);
+    for (const path of new Set(paths)) {
+      const n = r.places.get(path);
+      if (n !== undefined) for (let i = 0; i < DIMENSIONS; i++) mean[i]! += r.vectors[n * DIMENSIONS + i]!;
+    }
+    normalise(mean);
+    return this.nearest(mean, mean, limit, (path) => !own.has(path) && accept(path));
+  }
+
+  // content: decides which section of a note is the matching one.
+  private nearest(vector: Float32Array, content: Float32Array, limit: number, accept: (path: string) => boolean): Hit[] {
+    const r = this.rank();
     const scores = new Float32Array(r.notes.length);
     for (let n = 0; n < scores.length; n++) {
-      if (r.notes[n]!.path === entry.path || !accept(r.notes[n]!.path)) {
+      if (!accept(r.notes[n]!.path)) {
         scores[n] = -Infinity;
         continue;
       }
@@ -141,6 +160,16 @@ export class NoteIndex {
       scores[n] = sum > 0 ? sum : -Infinity; // 0 and less: nothing in common
     }
     return best(scores, limit).map((n) => this.hit(r.notes[n]!, scores[n]!, content));
+  }
+
+  // How alike two notes are, 1 at most. 0 if one of them cannot be found.
+  likeness(a: string, b: string): number {
+    const { places, vectors } = this.rank();
+    const [i, j] = [places.get(a), places.get(b)];
+    if (i === undefined || j === undefined) return 0;
+    let sum = 0;
+    for (let d = 0; d < DIMENSIONS; d++) sum += vectors[i * DIMENSIONS + d]! * vectors[j * DIMENSIONS + d]!;
+    return sum;
   }
 
   // Finds notes by the meaning of the question, and lifts notes that hold its exact words.
@@ -213,6 +242,7 @@ export class NoteIndex {
     const row = (n: number): Float32Array => vectors.subarray(n * DIMENSIONS, (n + 1) * DIMENSIONS);
     const r: Ranking = {
       notes,
+      places: new Map(notes.map((note, n) => [note.path, n])),
       vectors,
       mean,
       folderMean,

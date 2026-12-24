@@ -110,7 +110,7 @@ export class Engine {
   // Is the next job for the graphics chip?
   private isLarge(): boolean {
     if (!this.graphics || this.queue[0]!.request.type !== "embed") return false;
-    if (this.members.some((m) => m.ready)) return true;
+    if (this.members.some((m) => m.graphics)) return true;
     let texts = 0;
     for (const { request } of this.queue) if (request.type === "embed") texts += request.texts.length;
     return texts >= WORTH_IT;

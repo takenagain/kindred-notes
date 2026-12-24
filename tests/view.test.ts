@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { arrange, placeLabels, shorten } from "../src/view/arrange";
-import { Camera } from "../src/view/camera";
+import { between, Camera } from "../src/view/camera";
+import { chooseNames } from "../src/view/names";
 
 const scores = [0.8, 0.75, 0.7, 0.6, 0.55, 0.5, 0.45, 0.4];
 const alike = (i: number, j: number) => (i % 2 === j % 2 ? 0.9 : 0.1);
@@ -84,5 +85,56 @@ describe("the camera of the map", () => {
     const middle = camera.toWorld(400, 300);
     expect(middle.x).toBeGreaterThanOrEqual(0);
     expect(middle.y).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("moving the camera", () => {
+  const square = { left: 0, top: 0, right: 1000, bottom: 1000 };
+
+  test("half way between two views the centre and the size are in between, at the end it is there", () => {
+    const camera = new Camera();
+    camera.resize(500, 500);
+    camera.fit(square);
+    const from = camera.view;
+    camera.show({ left: 100, top: 100, right: 200, bottom: 200 });
+    const to = camera.view;
+    camera.view = between(from, to, 0.5);
+    expect(camera.view.scale).toBeGreaterThan(from.scale);
+    expect(camera.view.scale).toBeLessThan(to.scale);
+    camera.view = between(from, to, 1);
+    expect(camera.toScreen(150, 150)).toEqual({ x: 250, y: 250 });
+  });
+
+  test("says which part of the map is on the screen", () => {
+    const camera = new Camera();
+    camera.resize(500, 500);
+    camera.fit(square);
+    camera.show({ left: 400, top: 400, right: 600, bottom: 600 });
+    const { left, right } = camera.visible();
+    expect(left).toBeLessThan(400);
+    expect(right).toBeGreaterThan(600);
+    expect(right - left).toBeLessThan(300);
+  });
+});
+
+describe("names on the map", () => {
+  const box = { width: 300, height: 200 };
+  const name = (text: string, x: number, y: number, must = false) => ({ text, x, y, width: 60, height: 14, must });
+
+  test("the first ones win, later ones that would cover them are left out", () => {
+    const shown = chooseNames([name("a", 100, 100), name("b", 110, 104), name("c", 200, 100)], box);
+    expect(shown.map((n) => n.text)).toEqual(["a", "c"]);
+  });
+
+  test("names that must be shown move out of the way", () => {
+    const shown = chooseNames([name("a", 100, 100, true), name("b", 110, 104, true)], box);
+    expect(shown.map((n) => n.text)).toEqual(["a", "b"]);
+    expect(Math.abs(shown[0]!.y - shown[1]!.y)).toBeGreaterThanOrEqual(14);
+  });
+
+  test("names stay inside the picture, and those far outside are not drawn", () => {
+    const shown = chooseNames([name("edge", 5, 100, true), name("outside", 900, 100, true)], box);
+    expect(shown.map((n) => n.text)).toEqual(["edge"]);
+    expect(shown[0]!.x).toBeGreaterThanOrEqual(30);
   });
 });

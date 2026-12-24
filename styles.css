@@ -1,0 +1,348 @@
+/* Colours of the groups on the map: blue, orange, aqua, yellow, magenta, green, violet, red. */
+.theme-light {
+  --kindred-0: #257de0;
+  --kindred-1: #f47230;
+  --kindred-2: #00b894;
+  --kindred-3: #f2a600;
+  --kindred-4: #ee7fac;
+  --kindred-5: #008a17;
+  --kindred-6: #6a4ce2;
+  --kindred-7: #ec4647;
+}
+.theme-dark {
+  --kindred-0: #338ced;
+  --kindred-1: #e76624;
+  --kindred-2: #00a888;
+  --kindred-3: #d28e05;
+  --kindred-4: #e24d8b;
+  --kindred-5: #0aac23;
+  --kindred-6: #9887ef;
+  --kindred-7: #eb6263;
+}
+
+/* Shared pieces */
+.kindred-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: var(--kindred-colour, var(--text-faint));
+}
+.kindred-title {
+  overflow-wrap: anywhere;
+}
+.kindred-folder {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kindred-search .search-input-container {
+  width: 100%;
+  margin: 0;
+}
+.kindred-tip {
+  position: absolute;
+  z-index: 2;
+  max-width: min(280px, calc(100% - 8px));
+  padding: var(--size-4-1) var(--size-4-2);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background-color: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-tight);
+  pointer-events: none;
+}
+.kindred-tip-details {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+/* Side panel */
+.kindred-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+}
+.kindred-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--size-2-1);
+}
+.kindred-head-names {
+  flex: 1;
+  min-width: 0;
+}
+.kindred-head-title {
+  font-weight: var(--font-semibold);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+.kindred-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-2-1) var(--size-4-3);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.kindred-group {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+}
+.kindred-group .kindred-dot {
+  width: 8px;
+  height: 8px;
+}
+.kindred-message {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+/* Small graph */
+.kindred-graph {
+  position: relative;
+  flex: none;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background-color: var(--background-primary);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.kindred-graph.is-pointing {
+  cursor: pointer;
+}
+.kindred-graph svg {
+  display: block;
+}
+.kindred-spoke {
+  stroke: var(--background-modifier-border-hover);
+  stroke-width: 1;
+}
+.kindred-centre {
+  fill: var(--interactive-accent);
+}
+.kindred-mark {
+  fill: var(--kindred-colour, var(--text-faint));
+  stroke: var(--background-primary);
+  stroke-width: 2;
+}
+.kindred-mark.is-marked {
+  stroke: var(--text-normal);
+}
+.kindred-label {
+  fill: var(--text-muted);
+  stroke: var(--background-primary);
+  stroke-width: 3px;
+  paint-order: stroke;
+  font-size: 11px;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+/* List of notes */
+.kindred-row .tree-item-self {
+  align-items: flex-start;
+}
+.kindred-row .tree-item-self::before {
+  content: none;
+}
+.kindred-row .tree-item-self.is-marked {
+  color: var(--nav-item-color-hover);
+  background-color: var(--nav-item-background-hover);
+}
+.kindred-row .kindred-dot {
+  margin: 0.3em var(--size-4-2) 0 0;
+}
+.kindred-row .tree-item-inner {
+  flex: 1;
+  min-width: 0;
+}
+.kindred-row .tree-item-flair {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.kindred-passage {
+  max-height: 14em;
+  padding: var(--size-4-1) var(--size-4-2);
+  overflow-y: auto;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: var(--line-height-normal);
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.kindred-passage.is-clickable:hover {
+  color: var(--text-normal);
+}
+.kindred-passage-heading {
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+.is-mobile .kindred-row .collapse-icon {
+  padding: var(--size-4-2);
+  margin: calc(-1 * var(--size-4-2)) 0;
+}
+
+/* List at the bottom of a note */
+.kindred-bottom {
+  max-width: var(--file-line-width);
+  margin: var(--size-4-8) auto 0;
+  padding-top: var(--size-4-4);
+  border-top: 1px solid var(--background-modifier-border);
+  font-family: var(--font-interface);
+}
+.kindred-bottom-heading {
+  margin-bottom: var(--size-4-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+}
+
+/* Map */
+.workspace-leaf-content[data-type="kindred-map"] .view-content {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+.kindred-map canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  outline-offset: -2px;
+  font-family: var(--font-interface);
+}
+.kindred-map canvas:active {
+  cursor: grabbing;
+}
+.kindred-map canvas.is-pointing {
+  cursor: pointer;
+}
+.kindred-map-left,
+.kindred-map-right {
+  position: absolute;
+  z-index: 1;
+  top: var(--size-4-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-1);
+  pointer-events: none;
+}
+.kindred-map-left {
+  left: var(--size-4-2);
+  max-width: min(260px, 45%);
+  max-height: calc(100% - var(--size-4-4));
+  align-items: flex-start;
+}
+.kindred-map-right {
+  right: var(--size-4-2);
+  width: min(240px, 48%);
+  align-items: flex-end;
+}
+.kindred-map-left > *,
+.kindred-map-right > * {
+  pointer-events: auto;
+}
+.kindred-map-right .kindred-search {
+  width: 100%;
+}
+.kindred-map-button {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+}
+.kindred-map-button span {
+  display: flex;
+}
+.kindred-map-groups,
+.kindred-card {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background-color: var(--background-primary);
+  box-shadow: var(--shadow-s);
+}
+.kindred-map-groups {
+  width: 100%;
+  min-height: 0;
+  padding: var(--size-4-1);
+  overflow-y: auto;
+}
+button.kindred-map-group {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  width: 100%;
+  height: auto;
+  min-height: 28px;
+  padding: var(--size-4-1) var(--size-4-2);
+  background: none;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  text-align: start;
+  white-space: normal;
+}
+button.kindred-map-group:hover,
+button.kindred-map-group.is-active {
+  background-color: var(--background-modifier-hover);
+}
+.kindred-map-group-name {
+  flex: 1;
+  min-width: 0;
+}
+.kindred-map-group-size {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.kindred-map-icons {
+  display: flex;
+}
+.kindred-map-icons .clickable-icon {
+  background-color: var(--background-primary);
+}
+.kindred-map-count:empty {
+  display: none;
+}
+.kindred-map-count,
+.kindred-map-message {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.kindred-map-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--size-4-8);
+  text-align: center;
+  pointer-events: none;
+}
+.kindred-map-message.is-small {
+  inset: auto 0 var(--size-4-2);
+  padding: 0;
+}
+.kindred-card {
+  position: absolute;
+  z-index: 1;
+  right: var(--size-4-4);
+  bottom: calc(var(--size-4-4) + var(--safe-area-inset-bottom, 0px));
+  left: var(--size-4-4);
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-3);
+  max-width: 480px;
+  margin: 0 auto;
+  padding: var(--size-4-3);
+}
+.kindred-card-text {
+  flex: 1;
+  min-width: 0;
+}

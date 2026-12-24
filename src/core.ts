@@ -1,12 +1,13 @@
 // Everything behind the views: the index, the open note, search and the map. Does not know Obsidian.
 import type { NoteSource } from "./index/indexer";
 import { FreshNote } from "./index/fresh-note";
-import { hash32 } from "./index/format";
+import { hash32, type NoteEntry } from "./index/format";
 import { Indexer } from "./index/indexer";
 import { NoteIndex, type Hit } from "./index/note-index";
 import { IndexStore, type Files } from "./index/store";
 import type { Engine } from "./engine/engine";
 import { MapMaker, type CurrentMap, type MapNote } from "./map/map-maker";
+import type { StoredGroup } from "./map/types";
 import { readLines, splitSections, type Section } from "./text/prepare";
 
 export interface Host {
@@ -16,6 +17,7 @@ export interface Host {
   engine: Pick<Engine, "embed" | "question" | "map">;
   keepsIndex(): boolean; // one computer does, all other devices read
   onMap(path: string): boolean;
+  linksFrom(path: string): string[]; // the notes that a note links to
   pause(): Promise<void>;
 }
 
@@ -84,6 +86,10 @@ export class Core {
     return (this.loading ??= this.refresh());
   }
 
+  get isLoaded(): boolean {
+    return this.loading !== undefined;
+  }
+
   // Reads what another device wrote since the last time.
   async refresh(): Promise<void> {
     if ((await this.store.refresh()) && !this.closed) this.changed.emit();
@@ -118,12 +124,14 @@ export class Core {
   }
 
   // Related notes, nearest first. "show" gets the stored answer at once, and a second one if the note was edited since.
-  async related(path: string, limit: number, show: (hits: Hit[]) => void): Promise<void> {
+  async related(path: string, limit: number, show: (hits: Hit[]) => void, accept?: (path: string) => boolean): Promise<void> {
     await this.load();
+    const answer = (entry: NoteEntry): Hit[] =>
+      entry.lines.length > 0 ? this.index.relatedTo(entry, limit, accept) : this.index.relatedToAll(this.host.linksFrom(path), path, limit, accept);
     const stored = this.index.get(path);
-    if (stored) show(this.index.relatedTo(stored, limit));
+    if (stored) show(answer(stored));
     const entry = await this.fresh.entry(path);
-    if (entry && entry !== stored) show(this.index.relatedTo(entry, limit));
+    if (entry && entry !== stored) show(answer(entry));
     else if (!stored) show([]);
   }
 
@@ -144,11 +152,16 @@ export class Core {
     return this.draw().map;
   }
 
-  // Place in the palette, undefined for a note that is not on the map.
-  colourOf(path: string): number | undefined {
+  // The large group that a note is in, undefined for a note that is not on the map.
+  groupOf(path: string): StoredGroup | undefined {
     const { map, places } = this.draw();
     const note = places.get(path);
-    return note && map!.groups[note.group]?.colour;
+    return note && map!.groups[note.group];
+  }
+
+  // Place in the palette.
+  colourOf(path: string): number | undefined {
+    return this.groupOf(path)?.colour;
   }
 
   get madeOn(): Date | undefined {

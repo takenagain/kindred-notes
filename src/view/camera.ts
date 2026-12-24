@@ -7,6 +7,12 @@ export interface Area {
   bottom: number;
 }
 
+export interface View {
+  x: number; // of the centre, on the map
+  y: number;
+  scale: number;
+}
+
 const FARTHEST = 0.5; // half the size at which everything fits
 const NEAREST = 60;
 const MARGIN = 0.92;
@@ -18,6 +24,21 @@ export class Camera {
   private centre = { x: 0.5, y: 0.5 };
   private scale = 1; // screen pixels per unit of the map
   private whole = 1; // the scale at which everything fits
+
+  get view(): View {
+    return { ...this.centre, scale: this.scale };
+  }
+
+  set view({ x, y, scale }: View) {
+    this.centre = { x, y };
+    this.scale = scale;
+  }
+
+  visible(): Area {
+    const { x: left, y: top } = this.toWorld(0, 0);
+    const { x: right, y: bottom } = this.toWorld(this.width, this.height);
+    return { left, top, right, bottom };
+  }
 
   // 1: everything fits exactly. 2: twice as large.
   get zoom(): number {
@@ -72,4 +93,11 @@ export class Camera {
     const [w, h] = [Math.max(1e-9, area.right - area.left), Math.max(1e-9, area.bottom - area.top)];
     return Math.min(this.width / w, this.height / h) * MARGIN;
   }
+}
+
+// The view on the way from one to another. The size changes evenly, and so does the place on the screen.
+export function between(from: View, to: View, share: number): View {
+  const scale = from.scale * (to.scale / from.scale) ** share;
+  const way = Math.abs(to.scale / from.scale - 1) < 1e-3 ? share : (1 - from.scale / scale) / (1 - from.scale / to.scale);
+  return { x: from.x + (to.x - from.x) * way, y: from.y + (to.y - from.y) * way, scale };
 }

@@ -151,6 +151,17 @@ describe("with a graphics chip", () => {
     expect(embeds().length).toBeLessThan(5);
   });
 
+  test("work that comes while it is starting waits for it", async () => {
+    const e = engine(4, true);
+    const answers = all(e);
+    await vi.advanceTimersByTimeAsync(5);
+    const late = e.embed(["7"]);
+    await vi.advanceTimersByTimeAsync(200);
+    await answers;
+    expect(await late).toEqual(vectorsOf(["7"]));
+    expect(FakeWorker.all).toHaveLength(1);
+  });
+
   test("a few texts are not worth starting it", async () => {
     const answer = engine(4, true).embed(["1", "2"]);
     await vi.advanceTimersByTimeAsync(200);

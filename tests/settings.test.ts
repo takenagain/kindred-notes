@@ -1,0 +1,24 @@
+import { describe, expect, test } from "vitest";
+import { foldersFrom, isInside, mergeSettings } from "../src/settings-data";
+
+describe("settings", () => {
+  test("missing or broken values fall back to the standard ones", () => {
+    const standard = mergeSettings(null);
+    expect(standard).toMatchObject({ count: 20, atBottom: false, agents: true, leaveOut: [], leaveOffMap: [] });
+    expect(mergeSettings({ count: "many", atBottom: true, leaveOut: ["a", 5], other: 1 })).toEqual({ ...standard, atBottom: true, leaveOut: ["a"] });
+    expect(mergeSettings({ count: 1000 }).count).toBe(50);
+    expect(mergeSettings({ count: 0 }).count).toBe(5);
+  });
+
+  test("folders are written one per line, with or without slashes", () => {
+    expect(foldersFrom(" templates/ \n\n/food/recipes\nfood//recipes/\nthemes")).toEqual(["templates", "food/recipes", "themes"]);
+    expect(foldersFrom("/")).toEqual([]);
+  });
+
+  test("a folder holds what lies in it, and not what only starts with its name", () => {
+    expect(isInside("food/recipes/Pie.md", ["food/recipes"])).toBe(true);
+    expect(isInside("food/recipes old/Pie.md", ["food/recipes"])).toBe(false);
+    expect(isInside("Food.md", ["food"])).toBe(false);
+    expect(isInside("a/b.md", [])).toBe(false);
+  });
+});

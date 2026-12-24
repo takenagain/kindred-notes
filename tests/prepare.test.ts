@@ -87,3 +87,30 @@ describe("what the model reads", () => {
     expect(folderText("x.md")).toBe("");
   });
 });
+
+describe("web addresses", () => {
+  const text = (line: string) => readLines(line).lines[0]!.text;
+
+  test("the words of an address stay, its ids and the rest go", () => {
+    expect(text("- https://example.org/recipes/how-to-bake-rye-bread")).toBe("how to bake rye bread");
+    expect(text("https://example.org/series/30-years-of-sourdough-f886a8af/")).toBe("30 years of sourdough");
+    expect(text("see https://example.org/2024/05/the_long_run.html?utm_source=x#top now")).toBe("see the long run now");
+    expect(text("<https://example.org/a-baker-s-week>")).toBe("baker week");
+    expect(text("[https://example.org/dough-and-water](https://example.org/dough-and-water)")).toBe("dough and water");
+  });
+
+  test("an address without words says nothing", () => {
+    expect(text("https://example.org")).toBe("");
+    expect(text("https://example.org/watch?v=dQw4w9WgXcQ")).toBe("");
+    expect(text("https://example.org/123456/99-1")).toBe("");
+  });
+
+  test("a link with a text of its own is only that text", () => {
+    expect(text("[Bread](https://example.org/how-to-bake-rye-bread)")).toBe("Bread");
+  });
+
+  test("a note of addresses and generated links is not taken for a generated list", () => {
+    const note = "- https://example.org/how-to-bake\n\n%% related:start %%\n- [[Rye]]\n%% related:end %%";
+    expect(readLines(note).generated).toBe(false);
+  });
+});
