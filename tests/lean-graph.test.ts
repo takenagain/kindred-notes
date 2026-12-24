@@ -157,9 +157,13 @@ class Link {
   px: Part | null = null;
   line: Sprite | null = null;
   arrow: Graphics | null = null;
+  source: { rendered: boolean } = { rendered: true };
+  target: { rendered: boolean } = { rendered: true };
+  classes: unknown; // Pixi's classes as this link last saw them
   constructor(readonly renderer: Renderer) {}
   initGraphics(): void {
-    if (this.rendered) return;
+    this.classes = PIXI().Graphics;
+    if (this.rendered || !this.source.rendered || !this.target.rendered) return;
     this.rendered = true;
     const px = (this.px = new (PIXI().Container)());
     this.renderer.hanger!.addChild(px);
@@ -335,6 +339,19 @@ describe("links", () => {
     expect(renderer.hanger!.children.length).toBe(2);
   });
 
+  test("that wait for their notes cost nothing, and are made light when the notes are there", () => {
+    const renderer = graph(false, { notes: [], links: 0 });
+    renderer.setData({ notes: [], links: 1 });
+    const link = renderer.links[0]!;
+    link.target = { rendered: false };
+    renderer.frame();
+    expect(link.classes).toBe(Graphics); // Pixi's classes were not replaced for it.
+    expect(link.px).toBeNull();
+    link.target = { rendered: true };
+    renderer.frame();
+    expect(link.px).toBeInstanceOf(Sprite);
+  });
+
   test("stay as they are when another option changes", () => {
     const renderer = graph(false);
     const line = renderer.links[0]!.px;
@@ -382,7 +399,7 @@ describe("labels", () => {
     // The limit, and the few that came before anything was out of view for long enough.
     expect(texts.length).toBeLessThanOrEqual(110);
     const shown = (n: Note) => (n.text!.children as Text[])[0]!;
-    for (const n of renderer.nodes.slice(470, 480)) expect(shown(n)).toMatchObject({ text: n.id, style: "small", destroyed: 0, resolution: 1, parent: n.text });
+    for (const n of renderer.nodes.slice(470, 480)) expect(shown(n)).toMatchObject({ text: n.id, style: "small", destroyed: 0, resolution: 2, parent: n.text });
     expect(new Set(renderer.nodes.slice(470, 480).map(shown)).size).toBe(10);
     // The one that gave its canvas away draws itself again.
     look(renderer, 0, 1);
@@ -412,23 +429,31 @@ describe("labels", () => {
     expect(texts.map((t) => t.style)).toEqual(["large", "large"]);
   });
 
-  test("have fewer pixels on a small device while the graph is far away, and all of them near", () => {
+  // Obsidian makes a label smaller by the root of the graph's scale, and gives the one under the pointer its full size.
+  const far = (renderer: Renderer, scale: number) => {
+    renderer.scale = scale;
+    for (const n of renderer.nodes) n.text!.scale.x = Math.sqrt(1 / scale);
+  };
+  test("have fewer pixels on a small device while they are shown small, and all of them otherwise", () => {
     const renderer = graph(true, many);
-    renderer.scale = 0.8;
-    look(renderer, 0, 1);
-    expect(texts[0]!.resolution).toBe(1);
-    renderer.scale = 1.5;
+    far(renderer, 0.5);
+    look(renderer, 0, 2);
+    expect(texts.map((t) => t.resolution)).toEqual([1, 1]);
+    renderer.nodes[0]!.text!.scale.x = 2;
     renderer.frame();
-    expect(texts[0]!.resolution).toBe(2);
-    // Away again: not drawn anew.
-    renderer.scale = 0.5;
+    expect(texts.map((t) => t.resolution)).toEqual([2, 1]);
+    far(renderer, 0.9);
+    look(renderer, 0, 3);
+    expect(texts.map((t) => t.resolution)).toEqual([2, 2, 2]);
+    // Far away again: not drawn anew.
+    far(renderer, 0.5);
     renderer.frame();
-    expect(texts[0]!.resolution).toBe(2);
+    expect(texts.map((t) => t.resolution)).toEqual([2, 2, 2]);
   });
 
   test("always have all their pixels on a computer", () => {
     const renderer = graph(false, many);
-    renderer.scale = 0.5;
+    far(renderer, 0.25);
     look(renderer, 0, 1);
     expect(texts[0]!.resolution).toBe(2);
   });
@@ -508,6 +533,18 @@ describe("a graph that is not what this file knows", () => {
     expect(renderer.links[0]!.arrow).toBeInstanceOf(Graphics);
     expect(PIXI()).toEqual(before);
     expect(PIXI().Graphics).toBe(Graphics);
+  });
+
+  test("still gets its arrows when they are switched on later", () => {
+    const renderer = graph(true, { notes: ["a"], links: 1 });
+    expect(renderer.links[0]!.arrow).not.toBeInstanceOf(Graphics);
+    // A note of an unknown shape comes later: from now on Obsidian draws alone.
+    renderer.setData({ notes: ["a", "b"], links: 1 });
+    renderer.nodes[1]!.shape = "star";
+    renderer.frame();
+    renderer.setRenderOptions({ showArrow: true });
+    renderer.frame();
+    expect(renderer.links[0]!.arrow).toBeInstanceOf(Graphics);
   });
 
   test("does not stop the page from opening", () => {

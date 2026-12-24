@@ -13,6 +13,7 @@ interface Part {
   visible: boolean;
   eventMode: string;
   hitArea: unknown;
+  scale: { x: number };
   addChild(child: unknown): unknown;
   removeChild(child: unknown): unknown;
   updateTransform(): void;
@@ -46,6 +47,8 @@ type Classes = Partial<Record<"Container" | "Sprite" | "Graphics" | "Text", unkn
 // The parts of Obsidian's graph.
 interface Drawn {
   rendered: boolean;
+  source?: Drawn; // the two notes of a link
+  target?: Drawn;
   initGraphics(): unknown;
   clearGraphics(): void;
 }
@@ -101,11 +104,13 @@ export function leanGraph(renderer: unknown, small: boolean): void {
 
   // Obsidian's own way of making the parts of a note or a link, with the light classes. When it does something that
   // they do not know, what it has made so far is taken back, and from there on it works with its own classes.
+  // It asks every link in every frame, and a link that waits for one of its notes makes nothing.
   const making = (classes: () => Classes) =>
     function (this: Drawn): unknown {
       const make = (Object.getPrototypeOf(this) as Drawn).initGraphics;
       const { hanger } = graph;
-      if (!use || !hanger || this.rendered) return make.call(this);
+      const waits = this.source?.rendered === false || this.target?.rendered === false;
+      if (!use || !hanger || this.rendered || waits) return make.call(this);
       const before = hanger.children.length;
       try {
         return withClasses(classes(), () => make.call(this));
@@ -124,11 +129,12 @@ export function leanGraph(renderer: unknown, small: boolean): void {
     for (const link of graph.links) link.initGraphics = makeLink;
   };
 
-  // The next frame makes the links again, with or without arrows.
+  // The next frame makes the links again, with or without arrows. Also when Obsidian draws alone by now: links from
+  // before that may be light ones.
   graph.setRenderOptions = (options) => {
     const before = graph.fShowArrow;
     setRenderOptions.call(graph, options);
-    if (use && graph.fShowArrow !== before) for (const link of graph.links) link.clearGraphics();
+    if (graph.fShowArrow !== before) for (const link of graph.links) link.clearGraphics();
   };
 }
 
@@ -248,9 +254,10 @@ function lightParts(graph: Graph, small: boolean): LightParts {
       }
       super.updateTransform();
     }
-    // A letter has at most so many pixels on the screen as at scale 1, until the graph comes nearer.
+    // At scale 1 a label with the resolution 1 has one pixel for each of the screen. Shown clearly smaller than that, it
+    // looks the same with the resolution 1 as with Obsidian's 2, which takes four times the memory.
     private draw(): void {
-      const resolution = small && graph.scale <= 1 ? 1 : 2;
+      const resolution = small && graph.scale * this.scale.x < 0.75 ? 1 : 2;
       if (!this.real) {
         const free = longUnseen();
         if (free) Object.assign(free, { text: this.words, style: this.look });

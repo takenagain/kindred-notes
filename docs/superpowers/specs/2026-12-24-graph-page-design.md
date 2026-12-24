@@ -149,7 +149,10 @@ page only:
 - A title has a picture only while it is in view, and a number of them are kept for the way back (100 on tablets and
   phones, 400 on a computer).
 - On tablets and phones the page has no smoothing by the graphics chip, which would take about 140 MB. The picture of
-  a line has soft edges instead. Titles have half the pixels per side while the graph is zoomed out.
+  a line has soft edges instead. The ring around the note under the finger is drawn by Obsidian itself and has hard
+  edges there. A title has half the pixels per side while it is shown at less than three quarters of its size, which is
+  only the case when the slider for the titles shows them from far away: 1,900 titles in view then take 330 MB less, and
+  each still has at least one pixel for each pixel of the screen.
 - On close, the pictures and the canvas are given back.
 
 If a part is asked for something it does not know, because Obsidian changed, the light parts are taken away and

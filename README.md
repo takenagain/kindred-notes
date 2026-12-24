@@ -34,7 +34,8 @@ controls of Obsidian's graph and is drawn by it, but its dots, lines and labels 
 given back when the page closes. In a test with 3,300 notes, the page needs about a quarter of the memory of
 Obsidian's own, and a frame half the time. What a tablet or a phone does differently from a computer:
 
-- Lines have no extra smoothing by the graphics chip, so thin lines look a little softer.
+- Lines have no extra smoothing by the graphics chip, so thin lines look a little softer, and
+  the thin ring around the note under your finger a little harder.
 - The graph keeps up to 100 titles outside the screen ready, a computer 400. When you move far, titles are drawn again.
 - The search needs about 55 MB while it is loaded. It goes 15 seconds after the last question, or at once when you leave
   the app; a computer waits a minute. The next search then takes a tenth of a second longer.
