@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { foldersFrom, GRAPH_DEFAULTS, isInside, mergeSettings } from "../src/settings-data";
+import { describeOwn } from "../src/view/words";
 
 describe("settings", () => {
   test("missing or broken values fall back to the standard ones", () => {
@@ -20,6 +21,20 @@ describe("settings", () => {
     expect(isInside("food/recipes old/Pie.md", ["food/recipes"])).toBe(false);
     expect(isInside("Food.md", ["food"])).toBe(false);
     expect(isInside("a/b.md", [])).toBe(false);
+  });
+});
+
+describe("what a device that only reads says about its own work", () => {
+  test("nothing when there is nothing to say", () => {
+    expect(describeOwn(0, 0, "")).toBe("");
+    expect(describeOwn(0, 0, "time")).toBe("");
+    expect(describeOwn(3, 2, "off")).toBe("");
+  });
+
+  test("how many notes are newer, how many wait, and why", () => {
+    expect(describeOwn(1, 0, "")).toBe("1 note is newer here than in the index of your computer.");
+    expect(describeOwn(2, 1, "")).toBe("2 notes are newer here than in the index of your computer. 1 note is still to be looked at.");
+    expect(describeOwn(0, 12, "memory")).toMatch(/^12 notes are still to be looked at\. Obsidian ended while it worked/);
   });
 });
 

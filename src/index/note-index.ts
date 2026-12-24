@@ -68,6 +68,7 @@ export class NoteIndex {
   folders = new Map<string, Int8Array>();
   private readonly entries = new Map<string, NoteEntry>();
   private ranking: Ranking | undefined;
+  revision = 0; // another number after every change
 
   get size(): number {
     return this.entries.size;
@@ -103,6 +104,7 @@ export class NoteIndex {
   }
 
   changed(): void {
+    this.revision++;
     this.ranking = undefined;
   }
 

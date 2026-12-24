@@ -62,10 +62,28 @@ export function vectorsOf(entry: NoteEntry | undefined): KnownVector {
   };
 }
 
-const BATCH = 8;
+// The vector of every section there is, by the hash of its text: notes that moved or were split need no new ones.
+export function vectorsOfAll(entries: Iterable<NoteEntry>): KnownVector {
+  const places = new Map<number, [NoteEntry, number]>();
+  for (const entry of entries) entry.lines.forEach((_l, s) => places.set(sectionKey(entry.hashes, s), [entry, s]));
+  return (key) => {
+    const place = places.get(key);
+    return place?.[0].vectors.subarray(place[1] * DIMENSIONS, (place[1] + 1) * DIMENSIONS);
+  };
+}
 
-// Adds the vectors: known ones are taken over, the rest is computed.
-export async function complete(note: PreparedNote, known: KnownVector, embed: (texts: string[]) => Promise<Int8Array>): Promise<NoteEntry> {
+export function firstOf(...sources: KnownVector[]): KnownVector {
+  return (key) => {
+    for (const known of sources) {
+      const vector = known(key);
+      if (vector) return vector;
+    }
+    return undefined;
+  };
+}
+
+// The entry with the vectors that are known already, and the places of the sections that have none yet.
+export function withVectors(note: PreparedNote, known: KnownVector): { entry: NoteEntry; missing: number[] } {
   const { inputs, ...rest } = note;
   const vectors = new Int8Array(inputs.length * DIMENSIONS);
   const missing: number[] = [];
@@ -74,13 +92,22 @@ export async function complete(note: PreparedNote, known: KnownVector, embed: (t
     if (vector) vectors.set(vector, s * DIMENSIONS);
     else missing.push(s);
   });
+  return { entry: { ...rest, vectors }, missing };
+}
+
+const BATCH = 8;
+
+// Adds the vectors: known ones are taken over, the rest is computed.
+export async function complete(note: PreparedNote, known: KnownVector, embed: (texts: string[]) => Promise<Int8Array>): Promise<NoteEntry> {
+  const { inputs } = note;
+  const { entry, missing } = withVectors(note, known);
   const batches: number[][] = [];
   for (let i = 0; i < missing.length; i += BATCH) batches.push(missing.slice(i, i + BATCH));
   await Promise.all(
     batches.map(async (batch) => {
       const result = await embed(batch.map((s) => inputs[s]!));
-      batch.forEach((s, i) => vectors.set(result.subarray(i * DIMENSIONS, (i + 1) * DIMENSIONS), s * DIMENSIONS));
+      batch.forEach((s, i) => entry.vectors.set(result.subarray(i * DIMENSIONS, (i + 1) * DIMENSIONS), s * DIMENSIONS));
     }),
   );
-  return { ...rest, vectors };
+  return entry;
 }

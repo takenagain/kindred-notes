@@ -1,7 +1,7 @@
 import { debounce, Platform, PluginSettingTab, Setting, type App } from "obsidian";
 import type KindredNotesPlugin from "./main";
 import { FEWEST, foldersFrom, MOST } from "./settings-data";
-import { plural } from "./view/words";
+import { describeOwn, plural } from "./view/words";
 
 const TYPING_MS = 1500;
 
@@ -57,6 +57,20 @@ export class KindredSettingTab extends PluginSettingTab {
           }),
         );
     }
+    if (!plugin.keepsIndex()) {
+      new Setting(el)
+        .setName("Work out changed notes on this device")
+        .setDesc(
+          "Notes that change here are found by their new text about half a minute later, also when your computer has not seen them yet. " +
+            "It works only while Obsidian is in front, for three minutes within an hour at most, and stops for a day when Obsidian ends during the work. It writes nothing into your vault.",
+        )
+        .addToggle((toggle) =>
+          toggle.setValue(plugin.worksOut()).onChange((value) => {
+            plugin.setWorksOut(value);
+            tell();
+          }),
+        );
+    }
     const index = new Setting(el).setName("Notes in the index");
     const map = new Setting(el).setName("Map");
     if (plugin.keepsIndex()) {
@@ -73,7 +87,8 @@ export class KindredSettingTab extends PluginSettingTab {
       const { status, madeOn } = core;
       const work = { none: "", reading: "Reading notes", computing: "Computing", map: "Making the map" }[status.work];
       const progress = status.total > 0 ? ` ${status.done.toLocaleString("en")} of ${status.total.toLocaleString("en")}` : "";
-      index.setDesc([`${plural(core.index.size, "note", "notes")}.`, work && `${work}${progress}…`, status.problem && `Last attempt failed: ${status.problem}`].filter(Boolean).join(" "));
+      const own = plugin.keepsIndex() ? "" : describeOwn(core.own.count, core.waiting, core.own.reason);
+      index.setDesc([`${plural(core.index.size, "note", "notes")}.`, own, work && `${work}${progress}…`, status.problem && `Last attempt failed: ${status.problem}`].filter(Boolean).join(" "));
       map.setDesc(madeOn ? `${plural(core.map()?.notes.length ?? 0, "note", "notes")}, made on ${madeOn.toLocaleDateString("en", { dateStyle: "long" })}.` : "There is no map yet.");
       agents.setDesc(
         "Adds the tools semantic_search and find_related_notes to the server of the plugin Local Vault MCP. Its access rules decide which notes agents see. " + plugin.agentState(),

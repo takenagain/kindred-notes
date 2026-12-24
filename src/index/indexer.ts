@@ -1,8 +1,8 @@
 // Keeps the index in step with the notes. Runs on computers only. Notes are read, never written.
 import { folderText, readLines, type NoteText } from "../text/prepare";
-import { DIMENSIONS, shardOf, type NoteEntry } from "./format";
+import { DIMENSIONS, shardOf } from "./format";
 import type { NoteIndex } from "./note-index";
-import { complete, hashOfLine, prepareNote, sameEntry, sameText, sectionKey, vectorsOf, type KnownVector, type PreparedNote } from "./prepare-note";
+import { complete, hashOfLine, prepareNote, sameEntry, sameText, vectorsOf, vectorsOfAll, type KnownVector, type PreparedNote } from "./prepare-note";
 import type { IndexStore } from "./store";
 
 export interface NoteSource {
@@ -108,7 +108,7 @@ export class Indexer {
       await this.breathe();
     }
 
-    const known = this.allVectors();
+    const known = vectorsOfAll(index.all());
     let done = 0;
     let saved = Date.now();
     const total = jobs.length;
@@ -160,16 +160,6 @@ export class Indexer {
     if (!this.parts.index.get(path)) return;
     this.parts.index.delete(path);
     this.dirty.add(shardOf(path));
-  }
-
-  // The vector of every section there is, by the hash of its text: notes that moved or were split need no new ones.
-  private allVectors(): KnownVector {
-    const places = new Map<number, [NoteEntry, number]>();
-    for (const entry of this.parts.index.all()) entry.lines.forEach((_l, s) => places.set(sectionKey(entry.hashes, s), [entry, s]));
-    return (key) => {
-      const place = places.get(key);
-      return place?.[0].vectors.subarray(place[1] * DIMENSIONS, (place[1] + 1) * DIMENSIONS);
-    };
   }
 
   private async updateFolders(): Promise<void> {

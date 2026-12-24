@@ -2,6 +2,7 @@ import { ItemView, Keymap, Notice, Platform, Plugin, TFile, type Menu, type TAbs
 import workerSource from "worker-source";
 import { Core } from "./core";
 import { Engine, type WorkerLike } from "./engine/engine";
+import { AppDatabase } from "./index/device-record";
 import { AgentTools } from "./mcp/agent-tools";
 import { finderFor } from "./mcp/finder";
 import { type LinkCache, waitForLinks } from "./links-ready";
@@ -20,6 +21,8 @@ const MODEL = "leaf-ir-256.bin";
 const AGENTS_PLUGIN = "local-vault-mcp";
 // In the local storage of this device, because they differ from device to device.
 const KEEPS_INDEX = "kindred-notes-keeps-index";
+const WORKS_OUT = "kindred-notes-works-out"; // a device that only reads computes the notes that change on it
+const UNFINISHED = "kindred-notes-unfinished"; // the mark of the guard, see guard.ts
 const PLACED = "kindred-notes-placed";
 
 const START_MS = 2_000; // after the app is ready: first the app, then the index
@@ -39,11 +42,14 @@ export default class KindredNotesPlugin extends Plugin {
   private bottom!: BottomLists;
   private graphSave: number | undefined;
   private graphCommand = false;
+  private linksVersion: number | undefined; // counts when Obsidian resolved links, from the time it has them all
 
   async onload(): Promise<void> {
     this.settings = mergeSettings(await this.loadData());
     const { vault, workspace } = this.app;
     const folder = this.manifest.dir ?? `${vault.configDir}/plugins/${this.manifest.id}`;
+    // All vaults of a device share the storage of the app. The id is not in Obsidian's typings.
+    const vaultId = (this.app as unknown as { appId?: string }).appId ?? vault.getName();
 
     const program = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
     this.register(() => URL.revokeObjectURL(program));
@@ -69,11 +75,20 @@ export default class KindredNotesPlugin extends Plugin {
           const file = vault.getFileByPath(path);
           return file ? vault.cachedRead(file) : Promise.reject(new Error(`${path} does not exist.`));
         },
+        changedAt: (path) => vault.getFileByPath(path)?.stat.mtime ?? 0,
+      },
+      record: new AppDatabase(`${this.manifest.id}-${vaultId}`),
+      guard: {
+        on: () => this.worksOut(),
+        visible: () => document.visibilityState === "visible",
+        recall: () => this.app.loadLocalStorage(UNFINISHED) as unknown,
+        remember: (value) => this.app.saveLocalStorage(UNFINISHED, value),
       },
       keepsIndex: () => this.keepsIndex(),
       onMap: (path) => !isInside(path, this.settings.leaveOffMap),
       linksFrom: (path) => Object.keys(this.app.metadataCache.resolvedLinks[path] ?? {}),
       allLinks: () => this.allLinks(),
+      linksVersion: () => this.linksVersion,
       markdownPaths: () => vault.getMarkdownFiles().map((file) => file.path),
       linksReady: () => this.linksReady(),
       pause,
@@ -159,7 +174,16 @@ export default class KindredNotesPlugin extends Plugin {
 
   setKeepsIndex(on: boolean): void {
     this.app.saveLocalStorage(KEEPS_INDEX, on ? "yes" : "no");
-    if (on) void this.core.update();
+    this.core.follow();
+  }
+
+  worksOut(): boolean {
+    return this.app.loadLocalStorage(WORKS_OUT) !== "no";
+  }
+
+  setWorksOut(on: boolean): void {
+    this.app.saveLocalStorage(WORKS_OUT, on ? "yes" : "no");
+    this.core.follow();
   }
 
   // Cmd+G is taken by the core plugin while it is on. Obsidian takes a hotkey when the command is added, so the command
@@ -315,22 +339,38 @@ export default class KindredNotesPlugin extends Plugin {
     this.registerEvent(vault.on("delete", edited));
     this.registerEvent(
       vault.on("rename", (file, before) => {
-        if (file instanceof TFile && file.extension === "md") this.core.noteRenamed(before, file.path);
+        if (!(file instanceof TFile)) return;
+        if (file.extension === "md") this.core.noteRenamed(before, file.path);
+        else if (before.endsWith(".md")) this.core.noteEdited(before); // no note any more
       }),
+    );
+    this.registerEvent(
+      this.app.metadataCache.on("resolved", () => {
+        if (this.linksVersion !== undefined) this.linksVersion++;
+      }),
+    );
+    this.linksReady().then(
+      () => {
+        this.linksVersion = 1;
+        this.core.changed.emit();
+      },
+      () => undefined, // the page keeps the links of the table
     );
     this.bottom.update();
     this.connectAgents();
     this.registerInterval(window.setInterval(() => this.lookAgain(), LOOK_AGAIN_MS));
     this.registerDomEvent(document, "visibilitychange", () => {
       // iOS ends the apps in the background that take the most memory, and lets no timer run there.
+      if (document.visibilityState === "hidden") this.core.away();
       if (Platform.isMobile && document.visibilityState === "hidden") this.engine.rest();
       this.lookAgain();
     });
+    this.registerDomEvent(window, "pagehide", () => this.core.away());
     if (this.app.loadLocalStorage(PLACED) !== "yes") {
       await workspace.ensureSideLeaf(VIEW_RELATED, "right", { active: false, reveal: false });
       this.app.saveLocalStorage(PLACED, "yes");
     }
-    if (this.keepsIndex()) window.setTimeout(() => void this.core.update(), START_MS);
+    window.setTimeout(() => void this.core.update(), START_MS);
   }
 
   // Other plugins come and go, and sync brings new files.
@@ -352,7 +392,7 @@ export default class KindredNotesPlugin extends Plugin {
   private applySettings(otherNotes: boolean): void {
     this.connectAgents();
     this.core.changed.emit();
-    if (otherNotes && this.keepsIndex()) void this.core.update();
+    if (otherNotes) void this.core.update();
   }
 }
 

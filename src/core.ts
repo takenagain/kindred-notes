@@ -3,8 +3,11 @@ import { decodeEdges, encodeEdges, renameSimilar, similarOf, type GraphEdges } f
 import type { NoteSource } from "./index/indexer";
 import { FreshNote } from "./index/fresh-note";
 import { hash32, type NoteEntry } from "./index/format";
+import { Guard, type GuardParts } from "./index/guard";
 import { Indexer } from "./index/indexer";
 import { NoteIndex, type Hit } from "./index/note-index";
+import { OwnNotes, type DeviceRecord } from "./index/own-notes";
+import { PageEdges } from "./index/page-edges";
 import { IndexStore, type Files } from "./index/store";
 import type { Engine } from "./engine/engine";
 import { MapMaker, type CurrentMap, type MapNote } from "./map/map-maker";
@@ -14,12 +17,15 @@ import { readLines, splitSections, type Section } from "./text/prepare";
 export interface Host {
   files: Files;
   folder: string; // where the index is
-  vault: NoteSource;
+  vault: NoteSource & { changedAt(path: string): number }; // when the file was changed last, 0 if it is not there
+  record: DeviceRecord; // what a device that only reads keeps for itself
+  guard: GuardParts; // when such a device may work
   engine: Pick<Engine, "embed" | "question" | "map" | "near">;
   keepsIndex(): boolean; // one computer does, all other devices read
   onMap(path: string): boolean;
   linksFrom(path: string): string[]; // the notes that a note links to
   allLinks(): { from: string; to: string; count: number }[]; // every link between notes, with its count
+  linksVersion(): number | undefined; // another number when links may have changed, undefined until all are known
   markdownPaths(): string[]; // every Markdown file of the vault, also those left out of the index
   linksReady(): Promise<void>; // resolves when Obsidian has all links, also when that was before this plugin loaded
   pause(): Promise<void>;
@@ -54,6 +60,12 @@ class Signal {
 const QUIET_MS = 30_000; // an edited note is computed when it has been left alone for this long
 const AGAIN_MS = 5 * 60_000; // after a failure
 const TELL_MS = 500; // after a note was renamed or deleted, so that many at once redraw the views once
+// On a device that only reads the index:
+const SETTLE_MS = 15_000; // after the files were read, so that the app has finished its start
+const MANY = 5; // when more notes than this change within QUIET_MS, a sync runs, and their entries may come with it
+const LONGEST_MS = 5 * 60_000; // that is waited for
+const KEEP_CHANGE_MS = 1_500; // a changed note is written down as waiting
+const KEEP_WORK_MS = 10_000; // finished notes are written down
 const SHOW_EVERY_MS = 5_000; // during the first run, the views get the notes that are done so far
 
 interface Drawn {
@@ -84,7 +96,15 @@ export class Core {
   private readonly indexer: Indexer;
   private readonly maps: MapMaker;
   private readonly fresh: FreshNote;
-  private readonly edited = new Map<string, number>(); // path and time of the last edit
+  private readonly pageEdges: PageEdges;
+  private readonly guard: Guard;
+  readonly own: OwnNotes; // empty on the computer that keeps the index
+  private readonly edited = new Map<string, number>(); // path and time of the last edit, 0 if it was long ago
+  private opened: Promise<void> | undefined; // what the device kept was read
+  private keeping: ReturnType<typeof setTimeout> | undefined;
+  private keepAt = 0;
+  private crowdSince: number | undefined; // since when many notes change at once
+  private told = 0; // the revision of the index that the views know
   private telling: ReturnType<typeof setTimeout> | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private again: ReturnType<typeof setTimeout> | undefined;
@@ -92,7 +112,6 @@ export class Core {
   private last: Promise<void> = Promise.resolve();
   private drawn: Drawn | undefined; // cleared when something changes
   private shown: Drawn | undefined; // what was drawn last, kept while the map and its notes are the same
-  private edgeCache: { file: ArrayBuffer | undefined; names: string[]; edges: GraphEdges } | undefined;
   // The similar pairs of the table, as the table holds them: undefined until read, null when there is no usable table.
   private similar: GraphEdges["similar"] | null | undefined;
   private mapRenamed = false; // the map in memory has names that the file does not have yet
@@ -105,8 +124,21 @@ export class Core {
     this.indexer = new Indexer({ index, store: this.store, model: engine, vault, pause });
     this.maps = new MapMaker({ index, store: this.store, vault, engine, pause, includes: (path) => host.onMap(path) && vault.has(path), links: () => host.allLinks() });
     this.fresh = new FreshNote({ index, store: this.store, model: engine, vault });
+    const { recall, remember, visible, on } = host.guard;
+    this.guard = new Guard({ recall, remember, visible, on: () => on() && !host.keepsIndex() });
+    this.own = new OwnNotes({ index, store: this.store, model: engine, vault, record: host.record, guard: this.guard, pause });
+    this.pageEdges = new PageEdges({
+      index,
+      store: this.store,
+      names: () => host.markdownPaths().filter((path) => host.onMap(path) && vault.has(path)),
+      links: () => host.allLinks(),
+      linksVersion: () => host.linksVersion(),
+      isOwn: (path) => this.own.has(path),
+      changedAt: (path) => vault.changedAt(path),
+    });
     this.changed.on(() => {
       this.drawn = undefined;
+      this.told = index.revision;
     });
     let shown = 0;
     this.indexer.onProgress = ({ state, done, total }) => {
@@ -131,13 +163,21 @@ export class Core {
     return this.loading !== undefined;
   }
 
-  // Reads what another device wrote since the last time.
-  async refresh(): Promise<void> {
-    if ((await this.store.refresh()) && !this.closed) this.changed.emit();
+  // Notes that changed and were not looked at yet.
+  get waiting(): number {
+    return this.edited.size;
   }
 
-  // Compares all notes with the index, computes what is missing, and makes the map when it is out of date.
+  // Reads what another device wrote since the last time, and looks at the notes that wait.
+  async refresh(): Promise<void> {
+    if ((await this.readFiles()) && !this.closed) this.changed.emit();
+    this.lookSoon();
+  }
+
+  // The computer compares all notes with the index, computes what is missing, and makes the map when it is out of date.
+  // A device that only reads looks at the notes that changed while nobody watched.
   update(): Promise<void> {
+    if (!this.host.keepsIndex()) return this.lookOver();
     return this.work(async () => {
       await this.load();
       await this.indexer.scan();
@@ -153,40 +193,52 @@ export class Core {
     });
   }
 
-  // Links and similar notes for the page: the table, read with the notes that are on the map. A note in a folder that is
-  // left out or left off the map is no dot, so the page leaves it out here, and not in the table: a change of the
-  // settings then needs no write. The same object for as long as the table and the notes stay the same.
+  // Links and similar notes for the page. The same object for as long as they stay the same.
   edges(): GraphEdges {
-    const file = this.store.edgeFile;
-    const names = this.host.markdownPaths().filter((path) => this.host.onMap(path) && this.host.vault.has(path));
-    const kept = this.edgeCache;
-    if (!kept || kept.file !== file || kept.names.length !== names.length || kept.names.some((path, i) => path !== names[i])) {
-      const edges = (file && decodeEdges(file, names)) || { links: [], similar: [] };
-      this.edgeCache = { file, names, edges };
-    }
-    return this.edgeCache!.edges;
+    return this.pageEdges.current();
   }
 
   // Also for new and deleted notes.
   noteEdited(path: string): void {
-    if (this.closed || !this.host.keepsIndex()) return;
-    this.edited.set(path, Date.now());
-    this.wait(QUIET_MS);
+    if (this.closed) return;
     if (!this.host.vault.has(path)) this.tellSoon();
+    if (this.follows) this.note(path);
   }
 
-  // The new name counts at once: in the entry, on the map, and in the pairs, which are kept between maps. The files are
-  // written by the next task, which also compares the text.
+  // The new name counts at once: in the entry, on the map, and in the pairs, which are kept between maps. The next task
+  // compares the text, and on the computer writes the files.
   noteRenamed(from: string, to: string): void {
-    if (this.closed || !this.host.keepsIndex()) return;
-    this.indexer.rename(from, to);
-    if (this.store.renameOnMap(from, to)) this.mapRenamed = true;
-    const kept = this.keptSimilar([from]);
-    if (kept) this.similar = renameSimilar(kept, from, to);
-    this.edited.delete(from);
-    this.edited.set(to, Date.now());
-    this.wait(QUIET_MS);
+    if (this.closed) return;
     this.tellSoon();
+    if (!this.follows) return;
+    if (this.host.keepsIndex()) {
+      this.indexer.rename(from, to);
+      const kept = this.keptSimilar([from]);
+      if (kept) this.similar = renameSimilar(kept, from, to);
+    } else this.own.rename(from, to);
+    if (this.store.renameOnMap(from, to)) this.mapRenamed = true;
+    this.edited.delete(from);
+    this.note(to);
+  }
+
+  // After the device got another role, or its own work was switched on or off.
+  follow(): void {
+    if (this.closed) return;
+    this.own.clear();
+    this.opened = undefined;
+    clearTimeout(this.keeping);
+    this.keeping = undefined;
+    clearTimeout(this.again);
+    this.again = undefined;
+    if (!this.follows) this.edited.clear();
+    this.changed.emit();
+    void this.update();
+  }
+
+  // The app goes to the background, where the system may end it.
+  away(): void {
+    this.guard.stop();
+    if (this.keeping !== undefined) this.keepNow();
   }
 
   // Related notes, nearest first. "show" gets the stored answer at once, and a second one if the note was edited since.
@@ -198,8 +250,13 @@ export class Core {
     const stored = this.index.get(path);
     if (stored) show(answer(stored));
     const entry = await this.fresh.entry(path);
-    if (entry && entry !== stored) show(answer(entry));
-    else if (!stored) show([]);
+    if (entry && entry !== stored) {
+      if (this.guard.isOn) {
+        this.own.keep(entry);
+        this.keepWithin(KEEP_WORK_MS);
+      }
+      show(answer(entry));
+    } else if (!stored) show([]);
   }
 
   async search(text: string, limit: number, accepted?: (path: string) => boolean): Promise<Hit[]> {
@@ -243,6 +300,7 @@ export class Core {
   }
 
   close(): void {
+    if (this.keeping !== undefined) this.keepNow();
     this.closed = true;
     clearTimeout(this.timer);
     clearTimeout(this.again);
@@ -262,6 +320,18 @@ export class Core {
     return this.drawn;
   }
 
+  // Does this device keep its index in step with the notes?
+  private get follows(): boolean {
+    return this.host.keepsIndex() || this.guard.isOn;
+  }
+
+  private note(path: string): void {
+    if (this.guard.isOn && !this.edited.has(path)) this.keepWithin(KEEP_CHANGE_MS);
+    this.own.touched(path);
+    this.edited.set(path, Date.now());
+    this.wait(QUIET_MS);
+  }
+
   private wait(ms: number): void {
     if (this.timer !== undefined) return;
     this.timer = setTimeout(() => {
@@ -278,6 +348,7 @@ export class Core {
   }
 
   private async takeEdits(): Promise<void> {
+    if (!this.host.keepsIndex()) return this.takeOwn();
     const now = Date.now();
     const quiet = [...this.edited].filter(([, time]) => now - time >= QUIET_MS).map(([path]) => path);
     quiet.forEach((path) => this.edited.delete(path));
@@ -287,6 +358,84 @@ export class Core {
       await this.indexer.apply(quiet);
       await this.writeEdges(await this.makeMapIfOld());
     });
+  }
+
+  // The rest is for a device that only reads. Its views get the files of the computer, with the entries over them that this
+  // device made for notes that changed on it.
+
+  // Returns whether there was something new.
+  private async readFiles(): Promise<boolean> {
+    if (!this.guard.isOn) return this.store.refresh();
+    const [changed] = await Promise.all([this.store.refresh(), this.openOwn()]);
+    if (changed) this.lookAt(this.own.refreshed());
+    return changed;
+  }
+
+  private openOwn(): Promise<void> {
+    return (this.opened ??= this.own.open().then((paths) => this.lookAt(paths)));
+  }
+
+  private lookAt(paths: string[]): void {
+    for (const path of paths) if (!this.edited.has(path)) this.edited.set(path, 0);
+  }
+
+  private async lookOver(): Promise<void> {
+    if (!this.guard.isOn) return;
+    await this.openOwn();
+    if (this.index.size > 0) this.lookAt(this.own.refreshed());
+    this.lookSoon();
+  }
+
+  // Before a view needs the index, changes are only written down. After a failure, the next try comes by itself.
+  private get mayLook(): boolean {
+    return !this.closed && this.isLoaded && this.again === undefined && this.guard.awake();
+  }
+
+  private lookSoon(): void {
+    if (this.mayLook && (this.own.hasNames() || [...this.edited.keys()].some((path) => this.own.canTake(path)))) this.wait(SETTLE_MS);
+  }
+
+  private async takeOwn(): Promise<void> {
+    if (!this.mayLook) return;
+    const now = Date.now();
+    const recent = [...this.edited.values()].filter((time) => now - time < QUIET_MS);
+    if (recent.length <= MANY) this.crowdSince = undefined;
+    else if (now - (this.crowdSince ??= now) < LONGEST_MS) return this.wait(QUIET_MS - (now - Math.max(...recent)));
+    if (recent.length > 0) this.wait(QUIET_MS - (now - Math.min(...recent)));
+    if (this.quiet().length > 0 || this.own.hasNames()) await this.work(() => this.bringOwn());
+  }
+
+  // The notes that were left alone for long enough, and that this device can do something about now.
+  private quiet(): string[] {
+    const now = Date.now();
+    return [...this.edited].filter(([path, time]) => now - time >= QUIET_MS && this.own.canTake(path)).map(([path]) => path);
+  }
+
+  private async bringOwn(): Promise<void> {
+    await this.load();
+    // The files first: what the computer did needs no work here.
+    if (await this.readFiles()) this.changed.emit();
+    if (this.index.size === 0) return;
+    const times = new Map(this.edited);
+    const done = (path: string): void => {
+      if (this.edited.get(path) === times.get(path)) this.edited.delete(path);
+      this.keepWithin(KEEP_WORK_MS);
+    };
+    await this.own.take(this.quiet(), done, (n, total) => this.say({ work: "computing", done: n, total }));
+  }
+
+  private keepWithin(ms: number): void {
+    const at = Date.now() + ms;
+    if (this.keeping !== undefined && this.keepAt <= at) return;
+    clearTimeout(this.keeping);
+    this.keepAt = at;
+    this.keeping = setTimeout(() => this.keepNow(), ms);
+  }
+
+  private keepNow(): void {
+    clearTimeout(this.keeping);
+    this.keeping = undefined;
+    if (this.guard.isOn) void this.openOwn().then(() => this.own.save(this.edited.keys()));
   }
 
   // The links of the map need every link, so the map waits for Obsidian.
@@ -345,7 +494,8 @@ export class Core {
   }
 
   private async run(task: () => Promise<void>): Promise<void> {
-    if (this.closed || !this.host.keepsIndex()) return;
+    if (this.closed || !this.follows) return;
+    const before = this.status.problem;
     let problem = "";
     try {
       await task();
@@ -354,10 +504,14 @@ export class Core {
       problem = e instanceof Error ? e.message : String(e);
       console.error("Kindred Notes:", e);
       clearTimeout(this.again);
-      this.again = setTimeout(() => void this.update(), AGAIN_MS);
+      this.again = setTimeout(() => {
+        this.again = undefined;
+        void this.update();
+      }, AGAIN_MS);
     }
     this.say({ work: "none", done: 0, total: 0, problem });
-    this.changed.emit();
+    // A device that only reads looks often and finds nothing: the views need not know.
+    if (this.host.keepsIndex() || this.index.revision !== this.told || problem !== before) this.changed.emit();
   }
 
   private say(status: Partial<Status>): void {

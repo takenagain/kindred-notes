@@ -37,8 +37,18 @@ export class Guard {
     return Date.now() - this.hour < HOUR && this.used >= MOST_MS ? "time" : "";
   }
 
+  get isOn(): boolean {
+    return this.parts.on();
+  }
+
+  // The app is in front. Reading and comparing notes needs no more than that.
+  awake(): boolean {
+    return this.parts.visible() && this.parts.on();
+  }
+
+  // The model may work.
   may(): boolean {
-    return this.parts.visible() && this.reason === "";
+    return this.awake() && this.reason === "";
   }
 
   // Before the model is asked. If the app is ended now, the next start finds the mark.

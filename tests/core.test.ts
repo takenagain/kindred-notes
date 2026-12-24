@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Core } from "../src/core";
-import { decodeEdges, SIMILAR_PER_NOTE } from "../src/index/edges";
+import { decodeEdges, SIMILAR_PER_NOTE, type GraphEdges } from "../src/index/edges";
 import { buildMap } from "../src/map/build";
 import { neighbours } from "../src/map/neighbours";
 import type { MapInput } from "../src/map/build";
 import { finderFor } from "../src/mcp/finder";
-import { FakeDisk, FakeModel, FakeVault } from "./fake-vault";
+import { FakeDevice, FakeDisk, FakeModel, FakeVault } from "./fake-vault";
 
 let vault: FakeVault;
 let disk: FakeDisk;
@@ -14,6 +14,7 @@ let maps: number; // how many were made
 let nears: number; // how many all-pairs passes for similar notes were run
 let links: { from: string; to: string; count: number }[]; // what Obsidian resolved
 let ready: Promise<void>; // when Obsidian has all links
+let version: number | undefined; // of the links, undefined until Obsidian has them
 const cores: Core[] = [];
 
 function core(options: { keepsIndex?: boolean; leaveOut?: string } = {}): Core {
@@ -39,12 +40,16 @@ function core(options: { keepsIndex?: boolean; leaveOut?: string } = {}): Core {
       paths: () => vault.paths().filter((path) => !left(path)),
       has: (path) => !left(path) && vault.has(path),
       read: (path) => vault.read(path),
+      changedAt: (path) => vault.changedAt(path),
     },
+    record: new FakeDevice(),
+    guard: { on: () => true, visible: () => true, recall: () => null, remember: () => undefined },
     engine,
     keepsIndex: () => options.keepsIndex ?? true,
     onMap: (path) => !path.startsWith("recipes/"),
     linksFrom: (path) => (path === "food/food.md" ? ["food/Bread.md"] : []),
     allLinks: () => links,
+    linksVersion: () => version,
     markdownPaths: () => vault.paths(),
     linksReady: () => ready,
     pause: () => Promise.resolve(),
@@ -63,6 +68,7 @@ beforeEach(() => {
   nears = 0;
   links = [];
   ready = Promise.resolve();
+  version = undefined;
   vault.notes.set("food/Bread.md", "# Dough\nflour and water\n\n# Oven\n" + "hot stone and steam ".repeat(20));
   vault.notes.set("food/Rye.md", "rye flour and water");
   vault.notes.set("sport/Run.md", "a long run with new shoes");
@@ -461,6 +467,87 @@ describe("the table of links and similar notes", () => {
     expect(writes()).toBe(written + 1);
     expect(nears).toBe(passes + 1);
     expect(similarOnDisk().length).toBeGreaterThan(0);
+  });
+});
+
+// The table is as old as the last work of the computer. The page does not wait for that.
+describe("links and similar notes that are newer than the table", () => {
+  const link = (from: string, to: string, count = 1): { from: string; to: string; count: number } => ({ from, to, count });
+  const withRye = (edges: GraphEdges): GraphEdges["similar"] => edges.similar.filter(({ a, b }) => a === "food/Rye.md" || b === "food/Rye.md");
+
+  test.each([true, false])("links are the ones of Obsidian once it has them all (keeps the index: %s)", async (keepsIndex) => {
+    links = [link("food/Bread.md", "food/Rye.md")];
+    await core().update();
+    const c = core({ keepsIndex });
+    await c.load();
+    links = [link("food/Rye.md", "sport/Run.md", 2)];
+    expect(c.edges().links).toEqual([link("food/Bread.md", "food/Rye.md")]); // still the table
+    version = 1;
+    expect(c.edges().links).toEqual([link("food/Rye.md", "sport/Run.md", 2)]);
+  });
+
+  test("only links between two notes of the page, and none of a note to itself", async () => {
+    const c = core({ leaveOut: "sport/" });
+    await c.update();
+    links = [link("food/Bread.md", "food/Rye.md", 300), link("food/Bread.md", "food/Bread.md"), link("food/Bread.md", "photo.png"), link("food/Rye.md", "recipes/Pie.md"), link("sport/Run.md", "food/Rye.md")];
+    version = 1;
+    expect(c.edges().links).toEqual([link("food/Bread.md", "food/Rye.md", 255)]); // as many as the table can hold
+  });
+
+  test("the same object while the links stay the same, whatever Obsidian resolved again", async () => {
+    links = [link("food/Bread.md", "food/Rye.md")];
+    version = 1;
+    const c = core();
+    await c.update();
+    const edges = c.edges();
+    version = 2;
+    links = [link("food/Bread.md", "food/Rye.md")];
+    expect(c.edges()).toBe(edges);
+    links = [link("food/Bread.md", "food/Rye.md", 2)];
+    expect(c.edges()).toBe(edges); // Obsidian has not said that anything changed
+    version = 3;
+    expect(c.edges().links).toEqual(links);
+    expect(c.edges().similar).toEqual(edges.similar);
+  });
+
+  test("a new note has similar notes before the map is made again", async () => {
+    const c = core();
+    await c.update();
+    vault.notes.set("food/Roll.md", "rye flour and water and salt");
+    c.noteEdited("food/Roll.md");
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(maps).toBe(1);
+    const pair = c.edges().similar.find(({ a, b }) => a === "food/Roll.md" && b === "food/Rye.md");
+    expect(pair!.score).toBeGreaterThan(0.5);
+    const edges = c.edges();
+    c.changed.emit();
+    expect(c.edges()).toBe(edges);
+  });
+
+  test("on a device that only reads: a note edited or renamed on it", async () => {
+    await core().update();
+    const reader = core({ keepsIndex: false });
+    await reader.load();
+    const before = withRye(reader.edges());
+    expect(before.length).toBeGreaterThan(0);
+    vault.notes.set("food/Rye.md", "a long run with new shoes and a watch");
+    reader.noteEdited("food/Rye.md");
+    vault.notes.set("sport/Race.md", vault.notes.get("sport/Run.md")!);
+    vault.notes.delete("sport/Run.md");
+    reader.noteRenamed("sport/Run.md", "sport/Race.md");
+    await vi.advanceTimersByTimeAsync(40_000);
+    const after = withRye(reader.edges());
+    expect(after.find(({ b }) => b === "sport/Race.md")!.score).toBeGreaterThan(0.5);
+    expect(new Set(after.map(({ a, b }) => `${a} ${b}`)).size).toBe(after.length); // each pair once
+    expect(JSON.stringify(reader.edges())).not.toContain("sport/Run.md");
+  });
+
+  test("without a table there are no similar notes, and none are made up for all notes", async () => {
+    await core().update();
+    disk.files.delete("x/edges.bin");
+    const reader = core({ keepsIndex: false });
+    await reader.load();
+    expect(reader.edges().similar).toEqual([]);
   });
 });
 

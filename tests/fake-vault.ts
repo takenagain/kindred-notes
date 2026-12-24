@@ -3,9 +3,11 @@ import type { Files } from "../src/index/store";
 import { words, wordHash } from "../src/text/words";
 import { DIMENSIONS } from "../src/index/format";
 import type { NoteSource } from "../src/index/indexer";
+import type { DeviceRecord, Kept } from "../src/index/own-notes";
 
 export class FakeVault implements NoteSource {
   readonly notes = new Map<string, string>();
+  readonly times = new Map<string, number>(); // when a note was changed, 0 if it is not here
   reads = 0;
   onRead: ((path: string) => void) | undefined;
 
@@ -15,6 +17,10 @@ export class FakeVault implements NoteSource {
 
   has(path: string): boolean {
     return this.notes.has(path);
+  }
+
+  changedAt(path: string): number {
+    return this.times.get(path) ?? 0;
   }
 
   async read(path: string): Promise<string> {
@@ -58,15 +64,40 @@ export class FakeDisk implements Files {
   }
 }
 
+// What a device keeps for itself between two starts of the app.
+export class FakeDevice implements DeviceRecord {
+  kept: Kept | undefined;
+  mark: unknown = null;
+  writes = 0;
+  error: string | undefined;
+
+  async read(): Promise<Kept | undefined> {
+    if (this.error) throw new Error(this.error);
+    return structuredClone(this.kept);
+  }
+  async write(kept: Kept): Promise<void> {
+    if (this.error) throw new Error(this.error);
+    this.writes++;
+    this.kept = structuredClone(kept);
+  }
+  async remove(): Promise<void> {
+    this.kept = undefined;
+  }
+}
+
 // Texts with the same words get similar vectors.
 export class FakeModel {
   texts: string[] = [];
+  calls: number[] = []; // how many texts came with each call
   error: string | undefined;
+  ms = 0; // how long one text takes
 
   async embed(texts: string[]): Promise<Int8Array> {
     await Promise.resolve();
+    if (this.ms > 0) await new Promise((resolve) => setTimeout(resolve, this.ms * texts.length));
     if (this.error) throw new Error(this.error);
     this.texts.push(...texts);
+    this.calls.push(texts.length);
     const out = new Int8Array(texts.length * DIMENSIONS);
     texts.forEach((text, i) => {
       const v = new Float32Array(DIMENSIONS);
