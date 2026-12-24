@@ -254,6 +254,8 @@ export default class KindredNotesPlugin extends Plugin {
   // The core plugin was switched on or off. Off: its page previews and its tabs are ours to show.
   private coreSwitched(): void {
     this.addGraphCommand();
+    // Switched on: nothing to take away. Obsidian's graph registers the same hover id ("graph") when it is enabled, before
+    // this event, and that entry replaces ours. Unregistering the id here would take Obsidian's away.
     if (coreOn(this.app)) return;
     setHoverSource(this.app, true);
     this.takeCoreLeaves();
