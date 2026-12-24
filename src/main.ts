@@ -69,6 +69,7 @@ export default class KindredNotesPlugin extends Plugin {
       onMap: (path) => !isInside(path, this.settings.leaveOffMap),
       linksFrom: (path) => Object.keys(this.app.metadataCache.resolvedLinks[path] ?? {}),
       allLinks: () => this.allLinks(),
+      markdownPaths: () => vault.getMarkdownFiles().map((file) => file.path),
       linksReady: () => this.linksReady(),
       pause,
     });

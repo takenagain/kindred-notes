@@ -15,7 +15,7 @@ let links: { from: string; to: string; count: number }[]; // what Obsidian resol
 let ready: Promise<void>; // when Obsidian has all links
 const cores: Core[] = [];
 
-function core(options: { keepsIndex?: boolean } = {}): Core {
+function core(options: { keepsIndex?: boolean; leaveOut?: string } = {}): Core {
   const engine = {
     embed: (texts: string[]) => model.embed(texts),
     question: (text: string) => model.question(text),
@@ -26,15 +26,22 @@ function core(options: { keepsIndex?: boolean } = {}): Core {
     },
     near: async (vectors: Float32Array, count: number) => neighbours(vectors, count, SIMILAR_PER_NOTE),
   };
+  // Left out of the index: not in the vault as far as the index is concerned, but still a Markdown file.
+  const left = (path: string): boolean => options.leaveOut !== undefined && path.startsWith(options.leaveOut);
   const made = new Core({
     files: disk,
     folder: "x",
-    vault,
+    vault: {
+      paths: () => vault.paths().filter((path) => !left(path)),
+      has: (path) => !left(path) && vault.has(path),
+      read: (path) => vault.read(path),
+    },
     engine,
     keepsIndex: () => options.keepsIndex ?? true,
     onMap: (path) => !path.startsWith("recipes/"),
     linksFrom: (path) => (path === "food/food.md" ? ["food/Bread.md"] : []),
     allLinks: () => links,
+    markdownPaths: () => vault.paths(),
     linksReady: () => ready,
     pause: () => Promise.resolve(),
   });
@@ -259,6 +266,14 @@ describe("the table of links and similar notes", () => {
     done();
     await update;
     expect(writes()).toBe(1);
+  });
+
+  test("a link to a note that is left out of the index is still in the table", async () => {
+    links = [{ from: "food/Bread.md", to: "recipes/Pie.md", count: 1 }];
+    await core({ leaveOut: "recipes/" }).update();
+    const reader = core({ keepsIndex: false, leaveOut: "recipes/" });
+    await reader.load();
+    expect(reader.edges().links).toEqual([{ from: "food/Bread.md", to: "recipes/Pie.md", count: 1 }]);
   });
 
   test("a damaged table is refused: no links, no similar notes", async () => {

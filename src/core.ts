@@ -20,6 +20,7 @@ export interface Host {
   onMap(path: string): boolean;
   linksFrom(path: string): string[]; // the notes that a note links to
   allLinks(): { from: string; to: string; count: number }[]; // every link between notes, with its count
+  markdownPaths(): string[]; // every Markdown file of the vault, also those left out of the index
   linksReady(): Promise<void>; // resolves when Obsidian has all links, also when that was before this plugin loaded
   pause(): Promise<void>;
 }
@@ -133,7 +134,7 @@ export class Core {
 
   // Links and similar notes for the devices that only read: what the table says about the notes on the map.
   edges(): GraphEdges {
-    this.edgeCache ??= (this.store.edgeFile && decodeEdges(this.store.edgeFile, this.host.vault.paths())) || { links: [], similar: [] };
+    this.edgeCache ??= (this.store.edgeFile && decodeEdges(this.store.edgeFile, this.host.markdownPaths())) || { links: [], similar: [] };
     return this.edgeCache;
   }
 
