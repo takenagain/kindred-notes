@@ -270,6 +270,7 @@
 }
 .kindred-map-right {
   right: var(--size-4-2);
+  bottom: var(--size-4-2);
   width: min(240px, 48%);
   align-items: flex-end;
 }
@@ -373,9 +374,19 @@ button.kindred-map-group.is-active {
   margin: 0 auto var(--kindred-covered);
   padding: var(--size-4-3);
 }
+.kindred-map.is-options-open .kindred-card {
+  right: calc(240px + var(--size-4-2) * 2 + var(--size-4-4));
+  margin-left: 0;
+  max-width: none;
+}
 .kindred-card-text {
   flex: 1;
   min-width: 0;
+}
+.kindred-card-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
 }
 
 /* The switch between Links and Topics, on both graph pages. */
@@ -414,3 +425,56 @@ button.kindred-mode-option:focus-visible {
   padding: var(--size-4-4);
   color: var(--text-muted);
 }
+
+/* The options of the Topics page: Obsidian's graph controls, in the right column below the icons. */
+.kindred-map-right > .kindred-graph-options {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+  max-height: none;
+  margin-top: var(--size-4-1);
+  overflow-y: auto;
+}
+.kindred-graph-options-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--size-4-2) var(--size-4-3);
+}
+.kindred-graph-search {
+  width: 100%;
+}
+.kindred-graph-search .search-input-container {
+  width: 100%;
+  margin: 0;
+}
+
+/* The chip that names the notes around a note. */
+.kindred-chip {
+  position: absolute;
+  z-index: 1;
+  top: var(--size-4-2);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  max-width: min(360px, calc(100% - 24px));
+  padding: var(--size-4-1) var(--size-4-1) var(--size-4-1) var(--size-4-3);
+  transform: translateX(-50%);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  background-color: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+}
+.kindred-chip-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+

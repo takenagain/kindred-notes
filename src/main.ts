@@ -5,10 +5,11 @@ import { Engine, type WorkerLike } from "./engine/engine";
 import { AgentTools } from "./mcp/agent-tools";
 import { finderFor } from "./mcp/finder";
 import { KindredSettingTab } from "./settings";
-import { isInside, mergeSettings, type Settings } from "./settings-data";
+import { isInside, mergeSettings, type GraphOptions, type Settings } from "./settings-data";
 import { BottomLists } from "./view/bottom";
 import { coreOn, corePlugin, loadCoreOptions, setHoverSource, startTimelapse } from "./view/core-graph";
 import { MapView, VIEW_MAP } from "./view/map-view";
+import { PREVIEW_SOURCE } from "./view/map-preview";
 import { HOVER_SOURCE } from "./view/note-list";
 import { RelatedView, VIEW_RELATED } from "./view/panel";
 import { registerLinkViews, VIEW_LINKS, VIEW_LOCAL } from "./view/links-view";
@@ -30,6 +31,7 @@ const START_MS = 2_000; // after the app is ready: first the app, then the index
 const LOOK_AGAIN_MS = 60_000;
 const IDLE_MS = 60_000;
 const LARGE_WORK = 50; // notes: less is not worth a message
+const GRAPH_SAVE_MS = 500; // options of the Topics page are saved this long after the last change
 
 export default class KindredNotesPlugin extends Plugin {
   settings: Settings = mergeSettings(null);
@@ -37,6 +39,7 @@ export default class KindredNotesPlugin extends Plugin {
   private engine!: Engine;
   private agents!: AgentTools;
   private bottom!: BottomLists;
+  private graphSave: number | undefined;
 
   async onload(): Promise<void> {
     this.settings = mergeSettings(await this.loadData());
@@ -85,6 +88,8 @@ export default class KindredNotesPlugin extends Plugin {
     this.registerView(VIEW_MAP, (leaf) => new MapView(leaf, this));
     registerLinkViews(this);
     this.registerHoverLinkSource(HOVER_SOURCE, { display: this.manifest.name, defaultMod: true });
+    // Page previews of the Topics page need no key: the mouse is enough, as in Obsidian's graph.
+    this.registerHoverLinkSource(PREVIEW_SOURCE, { display: `${this.manifest.name} graph`, defaultMod: false });
     if (!coreOn(this.app)) setHoverSource(this.app, true);
     this.addSettingTab(new KindredSettingTab(this.app, this));
     this.addRibbonIcon("git-fork", "Open graph", () => void this.openGraph());
@@ -112,6 +117,10 @@ export default class KindredNotesPlugin extends Plugin {
   }
 
   onunload(): void {
+    if (this.graphSave !== undefined) {
+      window.clearTimeout(this.graphSave);
+      void this.saveData(this.settings);
+    }
     this.agents.detach();
     this.bottom.close();
     this.core.close();
@@ -129,6 +138,16 @@ export default class KindredNotesPlugin extends Plugin {
     this.settings = { ...this.settings, ...settings };
     void this.saveData(this.settings);
     this.applySettings("leaveOut" in settings || "leaveOffMap" in settings);
+  }
+
+  // The options of the Topics page. Written a moment after the last change, not at every one.
+  setGraphOptions(graph: GraphOptions): void {
+    this.settings = { ...this.settings, graph: { ...graph } };
+    window.clearTimeout(this.graphSave);
+    this.graphSave = window.setTimeout(() => {
+      this.graphSave = undefined;
+      void this.saveData(this.settings);
+    }, GRAPH_SAVE_MS);
   }
 
   keepsIndex(): boolean {
@@ -171,7 +190,9 @@ export default class KindredNotesPlugin extends Plugin {
       new Notice("This note does not exist any more.");
       return;
     }
-    void this.app.workspace.getLeaf(Keymap.isModEvent(event)).openFile(file, line === undefined ? {} : { eState: { line } });
+    // Cmd or Ctrl, or the middle button: in a new tab.
+    const newTab = Keymap.isModEvent(event) || (event instanceof MouseEvent && event.button === 1);
+    void this.app.workspace.getLeaf(newTab).openFile(file, line === undefined ? {} : { eState: { line } });
   }
 
   // Opens the graph in the mode used last on this device, or in the given mode. Returns the tab that shows it.
