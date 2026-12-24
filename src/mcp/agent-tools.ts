@@ -35,6 +35,8 @@ interface Response {
   writeHead(status: number, ...rest: unknown[]): unknown;
   write(chunk: Uint8Array | string, ...rest: unknown[]): boolean;
   end(chunk?: unknown, ...rest: unknown[]): unknown;
+  hasHeader?(name: string): boolean;
+  setHeader?(name: string, value: string): unknown;
 }
 
 type Handler = (req: { body?: Call }, res: Response) => Promise<void>;
@@ -94,6 +96,7 @@ function fits(host: unknown): host is Host {
 
 export class AgentTools {
   private host: Host | undefined;
+  private restore: () => void = () => undefined;
 
   constructor(
     private readonly finder: Finder,
@@ -106,6 +109,7 @@ export class AgentTools {
     this.detach();
     if (!fits(host)) return false;
     const { mcpServer } = host;
+    const own = Object.getOwnPropertyDescriptor(mcpServer, "handleMcp"); // usually none: it comes from the class
     const original = mcpServer.handleMcp.bind(mcpServer) as Handler;
     mcpServer.handleMcp = async (req, res) => {
       const call = req.body;
@@ -115,12 +119,16 @@ export class AgentTools {
       return original(req, res);
     };
     this.host = host;
+    this.restore = () => {
+      if (own) Object.defineProperty(mcpServer, "handleMcp", own);
+      else delete (mcpServer as Partial<Host["mcpServer"]>).handleMcp;
+    };
     return true;
   }
 
-  // The added function lies on the object itself. Without it the server's own one is back.
+  // Gives the server its own function back.
   detach(): void {
-    if (this.host) delete (this.host.mcpServer as Partial<Host["mcpServer"]>).handleMcp;
+    if (this.host) this.restore();
     this.host = undefined;
   }
 
@@ -187,6 +195,7 @@ function addToAnswer(res: Response): void {
     Object.assign(res, send);
     const text = chunks.map((c, i) => decoder.decode(c, { stream: i < chunks.length - 1 })).join("");
     const body = new TextEncoder().encode(withTools(text));
+    if (res.hasHeader?.("Content-Length")) res.setHeader?.("Content-Length", String(body.length));
     if (head) {
       const headers = head[head.length - 1];
       if (typeof headers === "object" && headers !== null && !Array.isArray(headers)) {

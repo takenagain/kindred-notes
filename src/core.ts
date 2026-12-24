@@ -145,7 +145,9 @@ export class Core {
   async passage(hit: Hit): Promise<Section | undefined> {
     const text = await this.host.vault.read(hit.path).catch(() => "");
     const sections = splitSections(readLines(text).lines, (key) => this.store.repeated.has(hash32(key)));
-    return sections.find((s) => s.line === hit.line) ?? sections[hit.section];
+    // By its line, because the note may have changed since. A long line can hold several sections.
+    const there = sections[hit.section];
+    return there?.line === hit.line ? there : (sections.find((s) => s.line === hit.line) ?? there);
   }
 
   map(): CurrentMap | undefined {

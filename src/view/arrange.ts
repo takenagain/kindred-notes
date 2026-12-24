@@ -104,5 +104,5 @@ export function shorten(title: string, longest: number): string {
   if (title.length <= longest) return title;
   const cut = title.slice(0, longest);
   const space = cut.lastIndexOf(" ");
-  return `${space > longest / 2 ? cut.slice(0, space) : title.slice(0, longest - 1)}…`;
+  return `${space > longest / 2 ? cut.slice(0, space) : title.slice(0, longest - 1).replace(/[\ud800-\udbff]$/, "")}…`;
 }

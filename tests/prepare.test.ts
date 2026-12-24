@@ -18,6 +18,13 @@ describe("reading lines", () => {
     expect(readLines(md).lines.filter((l) => l.text).map((l) => [l.line, l.text])).toEqual([[4, "first"], [9, "last"]]);
   });
 
+  test("line ends of Windows change nothing", () => {
+    const md = "---\na: 1\n---\n# Dough\nflour\n\n## Oven\n```dataview\nTABLE a\n```\n%% x:start %%\n- [[a]]\n%% x:end %%\nstone";
+    expect(readLines(md.replace(/\n/g, "\r\n"))).toEqual(readLines(md));
+    const drawing = "---\nexcalidraw-plugin: parsed\n---\n## Text Elements\nBox one ^abcdefgh\n\n%%\n## Drawing\n%%";
+    expect(text(drawing.replace(/\n/g, "\r\n"))).toEqual(["Box one"]);
+  });
+
   test("a link to a heading keeps note and heading, without the folder", () => {
     expect(text("see [[a/b/Bread#Second rise]]")).toEqual(["see Bread Second rise"]);
   });

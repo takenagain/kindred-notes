@@ -81,7 +81,7 @@ export function readLines(markdown: string): NoteText {
   const lines = own
     .replace(QUERY, newlines)
     .replace(COMMENT, (c) => newlines(c) || " ")
-    .split("\n")
+    .split(/\r?\n/)
     .map((raw, i) => {
       const heading = /^(#{1,6})\s+(.*)$/.exec(raw);
       return { line: i + skipped, level: heading ? heading[1]!.length : 0, text: clean(heading ? heading[2]! : raw) };

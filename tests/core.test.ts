@@ -163,6 +163,15 @@ describe("questions", () => {
     expect((await finderFor(c).related("food/food.md", 3, () => true)).map((f) => f.path)).toEqual(answers[0]);
   });
 
+  test("the passage of a long line is the part of it that matched", async () => {
+    vault.notes.set("sport/Run.md", "a long run with new shoes ".repeat(60) + "warm dough on the bench ".repeat(60));
+    const c = core();
+    await c.update();
+    const hit = (await c.search("dough bench", 5)).find((h) => h.path === "sport/Run.md")!;
+    expect(hit.section).toBeGreaterThan(0);
+    expect((await c.passage(hit))!.text).toContain("dough on the bench");
+  });
+
   test("the passage that matched, with its heading and line", async () => {
     const c = core();
     await c.update();

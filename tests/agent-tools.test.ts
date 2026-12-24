@@ -9,8 +9,14 @@ class FakeResponse {
   ended = false;
   writeHead(status: number, headers: Record<string, unknown> = {}): this {
     this.status = status;
-    this.headers = headers;
+    this.headers = { ...this.headers, ...headers };
     return this;
+  }
+  setHeader(name: string, value: string): void {
+    this.headers[name.toLowerCase()] = value;
+  }
+  hasHeader(name: string): boolean {
+    return name.toLowerCase() in this.headers;
   }
   write(chunk: Uint8Array | string): boolean {
     this.body += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk);
@@ -107,6 +113,28 @@ describe("connecting", () => {
     tools.detach();
     expect((await call("tools/list")).json().result.tools).toEqual(own);
     expect(Object.keys(server)).not.toContain("handleMcp");
+  });
+
+  test("a server that keeps its function on the object itself gets it back", async () => {
+    const itsOwn = server.handleMcp.bind(server);
+    server.handleMcp = itsOwn;
+    tools.attach(host);
+    expect((await call("tools/list")).json().result.tools).toHaveLength(3);
+    tools.detach();
+    expect(server.handleMcp).toBe(itsOwn);
+  });
+
+  test("the length is right too when the server set it before", async () => {
+    const itsOwn = server.handleMcp.bind(server);
+    server.handleMcp = (req, res) => {
+      const { writeHead } = res;
+      res.setHeader("Content-Length", "66");
+      res.writeHead = (status) => writeHead.call(res, status);
+      return itsOwn(req, res);
+    };
+    tools.attach(host);
+    const res = await call("tools/list");
+    expect(res.headers["content-length"]).toBe(String(new TextEncoder().encode(res.body).length));
   });
 
   test("a plugin that does not fit is left alone", () => {

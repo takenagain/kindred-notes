@@ -53,6 +53,7 @@ describe("the small graph", () => {
     expect(shorten("Short", 20)).toBe("Short");
     expect(shorten("A very long title about sourdough bread", 20)).toBe("A very long title…");
     expect(shorten("Donaudampfschifffahrtsgesellschaft", 10)).toBe("Donaudamp…");
+    expect(shorten("Sourdough🍞bread", 11)).toBe("Sourdough…"); // no half of an emoji
   });
 });
 
