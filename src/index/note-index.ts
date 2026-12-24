@@ -1,0 +1,238 @@
+// All notes in memory: which notes are related, and search.
+import { folderText } from "../text/prepare";
+import { wordHash, words } from "../text/words";
+import { DIMENSIONS, type NoteEntry } from "./format";
+
+export interface Hit {
+  path: string;
+  score: number; // 1 is the same, 0 is unrelated
+  section: number;
+  line: number; // where that section starts
+}
+
+const FOLDER_WEIGHT = 0.4;
+const WORD_WEIGHT = 0.15;
+
+interface Ranking {
+  notes: NoteEntry[]; // the ones that can be found
+  vectors: Float32Array; // one row per note, length 1
+  mean: Float32Array;
+  folderMean: Float32Array;
+  averageWords: number;
+  lengths: Float32Array; // words per note
+}
+
+function normalise(v: Float32Array): void {
+  let sum = 0;
+  for (let i = 0; i < v.length; i++) sum += v[i]! * v[i]!;
+  if (sum === 0) return;
+  const f = 1 / Math.sqrt(sum);
+  for (let i = 0; i < v.length; i++) v[i]! *= f;
+}
+
+function dotBytes(a: Float32Array, b: Int8Array, offset: number): number {
+  let sum = 0;
+  for (let i = 0; i < DIMENSIONS; i += 4) {
+    sum += a[i]! * b[offset + i]! + a[i + 1]! * b[offset + i + 1]! + a[i + 2]! * b[offset + i + 2]! + a[i + 3]! * b[offset + i + 3]!;
+  }
+  return sum / 127;
+}
+
+// Mean of the sections. Short ones count less.
+function sumOfSections(note: NoteEntry, out: Float32Array): void {
+  out.fill(0);
+  for (let s = 0; s < note.lines.length; s++) {
+    const weight = Math.max(note.weights[s]!, 1);
+    const offset = s * DIMENSIONS;
+    for (let i = 0; i < DIMENSIONS; i++) out[i]! += weight * note.vectors[offset + i]!;
+  }
+  normalise(out);
+}
+
+// The best n of all scores, best first.
+export function best(scores: Float32Array, n: number): number[] {
+  const top: number[] = [];
+  for (let i = 0; i < scores.length; i++) {
+    const s = scores[i]!;
+    if (s === -Infinity || (top.length === n && s <= scores[top[n - 1]!]!)) continue;
+    let at = top.length;
+    while (at > 0 && scores[top[at - 1]!]! < s) at--;
+    top.splice(at, 0, i);
+    if (top.length > n) top.pop();
+  }
+  return top;
+}
+
+export class NoteIndex {
+  folders = new Map<string, Int8Array>();
+  private readonly entries = new Map<string, NoteEntry>();
+  private ranking: Ranking | undefined;
+
+  get size(): number {
+    return this.entries.size;
+  }
+
+  get(path: string): NoteEntry | undefined {
+    return this.entries.get(path);
+  }
+
+  all(): Iterable<NoteEntry> {
+    return this.entries.values();
+  }
+
+  set(entry: NoteEntry): void {
+    this.entries.set(entry.path, entry);
+    this.changed();
+  }
+
+  delete(path: string): void {
+    if (this.entries.delete(path)) this.changed();
+  }
+
+  rename(from: string, to: string): void {
+    const entry = this.entries.get(from);
+    if (!entry) return;
+    this.entries.delete(from);
+    this.set({ ...entry, path: to });
+  }
+
+  clear(): void {
+    this.entries.clear();
+    this.changed();
+  }
+
+  changed(): void {
+    this.ranking = undefined;
+  }
+
+  // The notes that can be found, with one vector each. The map is made from these.
+  listed(): { notes: NoteEntry[]; vectors: Float32Array } {
+    return this.rank();
+  }
+
+  related(path: string, limit: number): Hit[] {
+    const entry = this.entries.get(path);
+    return entry ? this.relatedTo(entry, limit) : [];
+  }
+
+  relatedTo(entry: NoteEntry, limit: number, accept: (path: string) => boolean = () => true): Hit[] {
+    if (entry.lines.length === 0) return [];
+    const r = this.rank();
+    const content = this.content(entry, r);
+    const vector = this.withFolder(content, entry.path, r);
+    const scores = new Float32Array(r.notes.length);
+    for (let n = 0; n < scores.length; n++) {
+      if (r.notes[n]!.path === entry.path || !accept(r.notes[n]!.path)) {
+        scores[n] = -Infinity;
+        continue;
+      }
+      let sum = 0;
+      for (let i = 0, o = n * DIMENSIONS; i < DIMENSIONS; i++) sum += vector[i]! * r.vectors[o + i]!;
+      scores[n] = sum;
+    }
+    return best(scores, limit).map((n) => this.hit(r.notes[n]!, scores[n]!, content));
+  }
+
+  // Finds notes by the meaning of the question, and lifts notes that hold its exact words.
+  search(question: Float32Array, text: string, limit: number, accept: (path: string) => boolean = () => true): Hit[] {
+    const r = this.rank();
+    const accepted = r.notes.map((n) => accept(n.path));
+    const byWords = this.wordScores(text, r);
+    let top = 0;
+    byWords.forEach((s, n) => (top = accepted[n] ? Math.max(top, s) : top));
+    const scores = new Float32Array(r.notes.length).fill(-Infinity);
+    r.notes.forEach((note, n) => {
+      if (!accepted[n]) return;
+      let similarity = -1;
+      for (let s = 0; s < note.lines.length; s++) similarity = Math.max(similarity, dotBytes(question, note.vectors, s * DIMENSIONS));
+      scores[n] = similarity + (top > 0 ? (WORD_WEIGHT * byWords[n]!) / top : 0);
+    });
+    return best(scores, limit).map((n) => this.hit(r.notes[n]!, scores[n]!, question));
+  }
+
+  private hit(note: NoteEntry, score: number, vector: Float32Array): Hit {
+    let section = 0;
+    let highest = -Infinity;
+    for (let s = 0; s < note.lines.length; s++) {
+      const d = dotBytes(vector, note.vectors, s * DIMENSIONS);
+      if (d > highest) [highest, section] = [d, s];
+    }
+    return { path: note.path, score: Math.min(1, Math.max(0, score)), section, line: note.lines[section]! };
+  }
+
+  // BM25 with one document per note.
+  private wordScores(text: string, r: Ranking): Float32Array {
+    const scores = new Float32Array(r.notes.length);
+    for (const hash of new Set(words(text).map(wordHash))) {
+      const counts = r.notes.map((n) => countOf(n.words, hash));
+      const having = counts.filter((c) => c > 0).length;
+      if (having === 0) continue;
+      const rarity = Math.log(1 + (r.notes.length - having + 0.5) / (having + 0.5));
+      counts.forEach((c, n) => {
+        if (c > 0) scores[n]! += (rarity * c * 2.2) / (c + 1.2 * (0.25 + (0.75 * r.lengths[n]!) / r.averageWords));
+      });
+    }
+    return scores;
+  }
+
+  private content(entry: NoteEntry, r: Ranking): Float32Array {
+    const v = new Float32Array(DIMENSIONS);
+    sumOfSections(entry, v);
+    for (let i = 0; i < DIMENSIONS; i++) v[i]! -= r.mean[i]!;
+    normalise(v);
+    return v;
+  }
+
+  private withFolder(content: Float32Array, path: string, r: Ranking): Float32Array {
+    const folder = this.folders.get(folderText(path));
+    if (!folder) return content;
+    const f = Float32Array.from(folder, (x, i) => x / 127 - r.folderMean[i]!);
+    normalise(f);
+    const v = content.map((x, i) => x + FOLDER_WEIGHT * f[i]!);
+    normalise(v);
+    return v;
+  }
+
+  private rank(): Ranking {
+    if (this.ranking) return this.ranking;
+    const notes = [...this.entries.values()].filter((e) => !e.generated && e.lines.length > 0);
+    const vectors = new Float32Array(notes.length * DIMENSIONS);
+    const mean = new Float32Array(DIMENSIONS);
+    const folderMean = new Float32Array(DIMENSIONS);
+    const row = (n: number): Float32Array => vectors.subarray(n * DIMENSIONS, (n + 1) * DIMENSIONS);
+    const r: Ranking = {
+      notes,
+      vectors,
+      mean,
+      folderMean,
+      lengths: Float32Array.from(notes, (n) => n.words.reduce((sum, w) => sum + (w & 255), 0)),
+      averageWords: 1,
+    };
+    notes.forEach((note, n) => {
+      sumOfSections(note, row(n));
+      const folder = this.folders.get(folderText(note.path));
+      for (let i = 0; i < DIMENSIONS; i++) {
+        mean[i]! += vectors[n * DIMENSIONS + i]! / notes.length;
+        if (folder) folderMean[i]! += folder[i]! / 127 / notes.length;
+      }
+    });
+    // With a handful of notes the mean says more about one note than about what all have in common.
+    if (notes.length < 5) [mean, folderMean].forEach((m) => m.fill(0));
+    notes.forEach((note, n) => row(n).set(this.withFolder(this.content(note, r), note.path, r)));
+    r.averageWords = Math.max(1, r.lengths.reduce((a, b) => a + b, 0) / Math.max(1, notes.length));
+    this.ranking = r;
+    return r;
+  }
+}
+
+// How often a word occurs in a note. The numbers are sorted, the hash is in the upper 24 bits.
+function countOf(packed: Uint32Array, hash: number): number {
+  let low = 0;
+  let high = packed.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (packed[middle]! >>> 8 < hash) low = middle + 1;
+    else high = middle;
+  }
+  return low < packed.length && packed[low]! >>> 8 === hash ? packed[low]! & 255 : 0;
+}
