@@ -1,6 +1,6 @@
 import type { App, EventRef, Menu, WorkspaceLeaf } from "obsidian";
 import { describe, expect, test, vi } from "vitest";
-import { corePlugin, coreOn, loadCoreOptions, makeCoreView, offersGraph, onCoreSwitch, onLeafMenu, type CorePlugin } from "../src/view/core-graph";
+import { corePlugin, coreOn, loadCoreOptions, makeCoreView, onCoreSwitch, onLeafMenu, type CorePlugin } from "../src/view/core-graph";
 import { arrowMode, storedMode } from "../src/view/mode-switch";
 
 // A stand-in for the app with Obsidian's internal graph plugin. Only what core-graph.ts reads is here.
@@ -51,18 +51,11 @@ describe("Obsidian's graph plugin", () => {
   test("is missing when the app has no internal plugins", () => {
     expect(corePlugin({} as App)).toBeUndefined();
     expect(coreOn({} as App)).toBe(false);
-    expect(offersGraph({} as App)).toBe(false);
   });
 
   test("is off unless it is enabled", () => {
     expect(coreOn(fakeApp(corePluginWith({ enabled: true })))).toBe(true);
     expect(coreOn(fakeApp(corePluginWith()))).toBe(false);
-  });
-
-  test("is not offered to other plugins when one of its views is gone", () => {
-    expect(offersGraph(fakeApp(corePluginWith()))).toBe(true);
-    expect(offersGraph(fakeApp(corePluginWith({ views: { graph: () => ({}) } })))).toBe(false);
-    expect(offersGraph(fakeApp(null))).toBe(false);
   });
 });
 

@@ -272,7 +272,7 @@ export function buildGraph(data: GraphData): Graph {
     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
     .slice(0, COLOURS)
     .map(([name]) => name);
-  const folderOf_ = Int32Array.from(paths, (p) => {
+  const folderEntry = Int32Array.from(paths, (p) => {
     const rank = largest.indexOf(folderOf(p));
     return rank < 0 ? largest.length : rank;
   });
@@ -304,7 +304,7 @@ export function buildGraph(data: GraphData): Graph {
     similar: table(count, simFrom, simTo, simVia),
     near: table(count, nearFrom, nearTo, nearVia),
     entries,
-    entryOf: { topic: topicOf, part: partOf, folder: folderOf_ },
+    entryOf: { topic: topicOf, part: partOf, folder: folderEntry },
   };
 }
 

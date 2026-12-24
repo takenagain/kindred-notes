@@ -342,6 +342,7 @@ export class MapView extends ItemView implements HoverParent {
   // The first view fits the bulk of the notes. The few far away would make the map a small spot; "Show everything" keeps them.
   private fitFirst(): void {
     if (this.started || !this.sized || !this.scene) return;
+    this.closeLegendOnPhone();
     this.camera.fit(areaOf(this.scene.view, this.scene.view.dots, FAR_AWAY), firstRoom(this.room()));
     this.started = true;
   }
@@ -358,13 +359,18 @@ export class MapView extends ItemView implements HoverParent {
   }
 
   private glideTo(area: Area): void {
+    this.closeLegendOnPhone();
     this.touch.hidePreview();
     this.motion.glideTo(area);
   }
 
-  // What the controls and the bar of a phone hide. On a phone the list of groups would hide almost everything, so it closes.
-  private room(): Covered {
+  // On a phone the list of groups would hide almost everything the map shows, so it closes before the map moves.
+  private closeLegendOnPhone(): void {
     if (this.narrow()) this.openLegend(false);
+  }
+
+  // What the controls and the bar of a phone hide. Only read here: the list of groups is closed where the map moves.
+  private room(): Covered {
     return roomOf(this.contentEl, this.controls, this.groups.shown, this.containerEl.win);
   }
 
