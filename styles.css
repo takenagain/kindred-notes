@@ -272,6 +272,7 @@
   right: var(--size-4-2);
   bottom: var(--size-4-2);
   width: min(240px, 48%);
+  margin-bottom: var(--kindred-covered);
   align-items: flex-end;
 }
 .kindred-map-left > *,
@@ -334,6 +335,11 @@ button.kindred-map-group.is-active {
 }
 .kindred-map-icons {
   display: flex;
+}
+/* Touch targets: at least 40 px on a phone or tablet. */
+.is-mobile .kindred-map-icons .clickable-icon {
+  min-width: 40px;
+  min-height: 40px;
 }
 .kindred-map-icons .clickable-icon {
   background-color: var(--background-primary);
@@ -424,6 +430,17 @@ button.kindred-mode-option:focus-visible {
 .kindred-graph-message {
   padding: var(--size-4-4);
   color: var(--text-muted);
+}
+
+/* On a narrow page the options panel takes the right side, so the card would be squeezed into a column of letters:
+   the card waits until the options close. */
+@container (width < 600px) {
+  .kindred-map.is-options-open .kindred-card {
+    display: none;
+  }
+}
+.kindred-map {
+  container-type: inline-size;
 }
 
 /* The options of the Topics page: Obsidian's graph controls, in the right column below the icons. */
