@@ -304,8 +304,7 @@ export class MapView extends ItemView implements HoverParent {
   private change(patch: Partial<GraphOptions>): void {
     if ("colours" in patch) this.search.pick = -1;
     this.options = { ...this.options, ...patch };
-    this.plugin.setGraphOptions(this.options);
-    this.reload(); // the lines and dots depend on the options too: the view is made again
+    this.plugin.setGraphOptions(this.options); // every Topics page, this one too, is made again
   }
 
   private restoreDefaults(): void {
@@ -313,7 +312,6 @@ export class MapView extends ItemView implements HoverParent {
     this.search.pick = -1;
     this.plugin.setGraphOptions(this.options);
     this.panels.showValues(this.options);
-    this.reload();
   }
 
   // The line over the map: the work in progress, or why nothing is drawn.

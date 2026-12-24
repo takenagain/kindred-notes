@@ -142,6 +142,8 @@ export default class KindredNotesPlugin extends Plugin {
   // The options of the Topics page. Written a moment after the last change, not at every one.
   setGraphOptions(graph: GraphOptions): void {
     this.settings = { ...this.settings, graph: { ...graph } };
+    // Every open Topics page takes the new options, not only the one that was changed.
+    this.core.changed.emit();
     window.clearTimeout(this.graphSave);
     this.graphSave = window.setTimeout(() => {
       this.graphSave = undefined;
