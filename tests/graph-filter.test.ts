@@ -25,10 +25,13 @@ describe("the graph filter", () => {
     expect(pick("recipes")).toEqual(["pie"]);
   });
 
-  test("quoted words must come as a phrase of whole words", () => {
+  test("quoted text is a literal part of the path and the title, as in Obsidian's search", () => {
     expect(pick('"apple pie"')).toEqual(["pie"]);
-    expect(pick('"apple pi"')).toEqual([]);
-    expect(pick('"food recipes"')).toEqual(["pie"]);
+    expect(pick('"apple pi"')).toEqual(["pie"]);
+    expect(pick('"food/recipes"')).toEqual(["pie"]);
+    expect(pick('"food recipes"')).toEqual([]);
+    expect(pick('"CREME BRULEE"')).toEqual(["cafe"]);
+    expect(pick('"crème"')).toEqual(["cafe"]);
   });
 
   test("path: finds a folder part of the path", () => {
@@ -81,5 +84,16 @@ describe("the graph filter, half typed", () => {
     expect(pick('""')).toHaveLength(6);
     expect(pick('"..."')).toHaveLength(6);
     expect(pick('-tag:"  "')).toHaveLength(6);
+  });
+});
+
+describe("quoted text with signs", () => {
+  test("C++ finds the note with C++, not every note with a C", () => {
+    const found = (text: string) => [
+      { path: "lang/c-language.md", title: "c language", tags: [] },
+      { path: "lang/cpp.md", title: "C++ basics", tags: [] },
+    ].filter(readFilter(text)).map((n) => n.title);
+    expect(found('"C++"')).toEqual(["C++ basics"]);
+    expect(found('"c language"')).toEqual(["c language"]);
   });
 });
