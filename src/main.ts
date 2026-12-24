@@ -1,4 +1,4 @@
-import { Keymap, Notice, Platform, Plugin, TFile, type TAbstractFile, type UserEvent } from "obsidian";
+import { Keymap, Notice, Platform, Plugin, TFile, type Events, type TAbstractFile, type UserEvent } from "obsidian";
 import workerSource from "worker-source";
 import { Core } from "./core";
 import { Engine, type WorkerLike } from "./engine/engine";
@@ -16,6 +16,12 @@ const AGENTS_PLUGIN = "local-vault-mcp";
 // In the local storage of this device, because they differ from device to device.
 const KEEPS_INDEX = "kindred-notes-keeps-index";
 const PLACED = "kindred-notes-placed";
+
+// What Obsidian keeps for its links. Not in its typings: used the way Obsidian uses it itself.
+interface LinkCache extends Events {
+  initialized?: boolean; // the cache of the whole vault has been built
+  onCleanCache?: (done: () => void) => void; // runs done at once when no link work is left, and after that when it is
+}
 
 const START_MS = 2_000; // after the app is ready: first the app, then the index
 const LOOK_AGAIN_MS = 60_000;
@@ -62,6 +68,8 @@ export default class KindredNotesPlugin extends Plugin {
       keepsIndex: () => this.keepsIndex(),
       onMap: (path) => !isInside(path, this.settings.leaveOffMap),
       linksFrom: (path) => Object.keys(this.app.metadataCache.resolvedLinks[path] ?? {}),
+      allLinks: () => this.allLinks(),
+      linksReady: () => this.linksReady(),
       pause,
     });
     this.agents = new AgentTools(finderFor(this.core), (path) => vault.getFileByPath(path));
@@ -108,6 +116,29 @@ export default class KindredNotesPlugin extends Plugin {
   setKeepsIndex(on: boolean): void {
     this.app.saveLocalStorage(KEEPS_INDEX, on ? "yes" : "no");
     if (on) void this.core.update();
+  }
+
+  // Every link between two notes, as Obsidian resolved it.
+  private allLinks(): { from: string; to: string; count: number }[] {
+    return Object.entries(this.app.metadataCache.resolvedLinks).flatMap(([from, targets]) => Object.entries(targets).map(([to, count]) => ({ from, to, count })));
+  }
+
+  // Waits until Obsidian has resolved all links. Obsidian may have finished before this plugin loaded, then this is at
+  // once. Without Obsidian's wait (a future version), it never resolves: nothing is written from incomplete links.
+  private linksReady(): Promise<void> {
+    const { metadataCache } = this.app;
+    const cache = metadataCache as unknown as LinkCache;
+    return new Promise<void>((resolve) => {
+      const ask = (): boolean => {
+        if (!cache.initialized) return false;
+        cache.onCleanCache?.(resolve);
+        return true;
+      };
+      if (ask()) return;
+      const ref = cache.on("finished", () => {
+        if (ask()) cache.offref(ref);
+      });
+    });
   }
 
   openNote(path: string, event: UserEvent, line?: number): void {

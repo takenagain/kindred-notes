@@ -9,6 +9,7 @@ export interface MapInput {
   vectors: Float32Array; // one row of length 1 per note
   positions: Float32Array | null; // x and y in the old map, NaN for a new note
   unit: number; // of the old map
+  links: [number, number][]; // pairs of notes that link to each other, by place in the list
 }
 
 export interface MapResult {
@@ -30,7 +31,7 @@ export function buildMap(input: MapInput): MapResult {
     return { positions: middle, unit: SIZE / 20, groups: new Int32Array(count), subgroups: new Int32Array(count), touching: [[0]] };
   }
   const near = neighbours(vectors, count, NEIGHBOURS);
-  const links = linksFrom(near, count);
+  const links = linksFrom(near, count, input.links);
   const groups = groupsNear(count, links, between(Math.round(Math.sqrt(count) / 3.2), 2, 16), Math.max(3, Math.round(count / 150)));
   const subgroups = split(count, links, groups);
   const { positions, unit } = place(input, near, links);
