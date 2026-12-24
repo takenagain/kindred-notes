@@ -94,7 +94,7 @@ export class MapPicture {
     const byColour = new Map<string, { x: number; y: number; r: number }[]>();
     const hollow: { x: number; y: number; r: number }[] = [];
     for (const d of dots) {
-      if (d.node >= scene.graph.mapCount) {
+      if (!scene.graph.onMap[d.node]) {
         hollow.push(d);
         continue;
       }

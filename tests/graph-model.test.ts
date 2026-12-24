@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { buildGraph, colourOf, legendOf, neighbours, nodeOf, surroundings, viewOf, type GraphData } from "../src/view/graph-model";
+import { buildGraph, colourOf, legendOf, neighbours, nodeOf, surroundings, viewOf, type Graph, type GraphData, type View } from "../src/view/graph-model";
 import type { GraphEdges } from "../src/index/edges";
 import type { CurrentMap, MapNote } from "../src/map/map-maker";
 import type { StoredGroup } from "../src/map/types";
@@ -216,5 +216,38 @@ describe("the graph of topics, large", () => {
     expect(perCall).toBeLessThan(0.1);
     expect(view.lineA.length).toBeGreaterThan(1000);
     expect(big.pairA.length).toBeGreaterThan(20000);
+  });
+});
+
+describe("empty notes", () => {
+  // food/Z.md has no text of its own: it is on the map by its title only, so it is no note of the map. It is a hollow
+  // dot when two or more map notes link with it, and only with the option on.
+  const withLinks = (targets: [string, string][]): Graph => {
+    const links = [...edges.links, ...targets.map(([from, to]) => ({ from, to, count: 1 }))];
+    return buildGraph({ ...data, edges: { ...edges, links }, empty: (path) => path === "food/Z.md" });
+  };
+  const shownNames = (g: Graph, view: View): string[] => Array.from(view.dots, (i) => g.path[i]!).sort();
+
+  test("an empty note is not a note of the map, the others are", () => {
+    const g = withLinks([["food/A.md", "food/Z.md"], ["sport/D.md", "food/Z.md"]]);
+    expect(g.onMap[nodeOf(g, "food/Z.md")!]).toBe(0);
+    expect(g.onMap[nodeOf(g, "food/A.md")!]).toBe(1);
+  });
+
+  test("with the option off it is no dot and no line", () => {
+    const g = withLinks([["food/A.md", "food/Z.md"], ["sport/D.md", "food/Z.md"]]);
+    const view = viewOf(g, options({ hubs: false }));
+    expect(shownNames(g, view)).not.toContain("food/Z.md");
+    expect(Array.from(view.lineB).map((b) => g.path[b])).not.toContain("food/Z.md");
+  });
+
+  test("with the option on, two linked map notes make it a hollow dot", () => {
+    const g = withLinks([["food/A.md", "food/Z.md"], ["sport/D.md", "food/Z.md"]]);
+    expect(shownNames(g, viewOf(g, options({ hubs: true })))).toContain("food/Z.md");
+  });
+
+  test("with the option on, one linked map note is not enough", () => {
+    const g = withLinks([["food/A.md", "food/Z.md"]]);
+    expect(shownNames(g, viewOf(g, options({ hubs: true })))).not.toContain("food/Z.md");
   });
 });

@@ -120,7 +120,7 @@ export class MapView extends ItemView implements HoverParent {
     }
     const { graph, view } = this.scene;
     const node = nodeOf(graph, path);
-    if (node === undefined || node >= graph.mapCount) {
+    if (node === undefined || !graph.onMap[node]) {
       new Notice("This note is not on the map.");
       return;
     }

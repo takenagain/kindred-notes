@@ -49,7 +49,7 @@ What is on the page:
 | Links between them, with an arrow from the note that has the link to the other note; both ways: a head at both ends | on | links on/off, arrows on/off |
 | Similar notes, as thin lines without a head | on | on/off, "at least … % similar" |
 | Notes without any line | on | on/off |
-| Folder and theme notes (notes with links but not on the map), as hollow dots in the middle of the notes they link. Also a note without text of its own (empty) that two or more notes of the map link to: it is a topic that the notes link to, so it is a hollow dot too | off | on/off |
+| Folder, theme and empty notes, as hollow dots in the middle of the notes they link. A folder or theme note is not on the map but has links. An empty note (no text of its own) is found on the map by its title, but it is not a note of the map: it is a hollow dot only when two or more notes of the map link with it (either way) | off | on/off |
 | Filter | empty | words, `path:`, `file:`, `tag:`, quotes, `-` for not: the subset of Obsidian's search that needs no text of the notes |
 | Search by meaning, top right: a question and Enter light the notes that answer it, with their count; Escape clears it. Also in the side panel, with or without an open note | empty | the question |
 | Titles, dot size, line width | middle | three sliders |

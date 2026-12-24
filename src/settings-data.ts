@@ -13,7 +13,7 @@ export interface Settings {
 export interface GraphOptions {
   filter: string; // words, path:, file:, tag:, see graph-filter.ts
   alone: boolean; // dots without a line
-  hubs: boolean; // folder and theme notes that are not on the map
+  hubs: boolean; // folder, theme and empty notes: not notes of the map, shown as hollow dots when linked
   links: boolean;
   arrows: boolean;
   similar: boolean;

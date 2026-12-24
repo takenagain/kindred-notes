@@ -65,7 +65,7 @@ export function areaOf(view: View, nodes: ArrayLike<number>, skip = 0): Area {
 
 // The state of the page as the picture needs it, for a map that is made and its table: nothing lit yet.
 export function sceneOf(map: CurrentMap, graph: Graph, view: View, options: GraphOptions): Scene {
-  const groupsShown = groupsWithDots(map.notes, view.dots, graph.mapCount, map.groups.length);
+  const groupsShown = groupsWithDots(map.notes, view.dots, graph.onMap, map.groups.length);
   return { graph, view, options, groups: map.groups, groupsShown, pick: -1, hover: -1, strong: undefined, near: [], open: -1, lit: undefined, focus: undefined, named: [] };
 }
 
@@ -73,7 +73,7 @@ export function sceneOf(map: CurrentMap, graph: Graph, view: View, options: Grap
 export function entryViewArea(graph: Graph, view: View, colours: Colouring, entry: number): Area {
   const entryOf = graph.entryOf[colours];
   const dots: number[] = [];
-  for (const node of view.dots) if (entryOf[node] === entry && node < graph.mapCount) dots.push(node);
+  for (const node of view.dots) if (entryOf[node] === entry && graph.onMap[node]) dots.push(node);
   return dots.length > 0 ? areaOf(view, dots, FAR_AWAY) : WHOLE;
 }
 

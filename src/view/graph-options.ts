@@ -145,7 +145,7 @@ export class GraphOptionsPanel {
   private display(body: HTMLElement): void {
     const o = this.options;
     this.toggle(body, "Notes without lines", o.alone, (alone) => ({ alone }));
-    this.toggle(body, "Folder and theme notes", o.hubs, (hubs) => ({ hubs }));
+    this.toggle(body, "Folder, theme and empty notes", o.hubs, (hubs) => ({ hubs }));
     this.slider(body, "Titles", [-3, 3, 1], o.titles, (titles) => ({ titles }));
     this.slider(body, "Dot size", [0.3, 3, 0.1], o.dots, (dots) => ({ dots }));
   }
