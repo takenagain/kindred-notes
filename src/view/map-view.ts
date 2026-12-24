@@ -393,7 +393,7 @@ export class MapView extends ItemView implements HoverParent {
     if ("colours" in patch) this.pick = -1;
     this.options = { ...this.options, ...patch };
     this.plugin.setGraphOptions(this.options);
-    this.apply();
+    this.reload(); // the lines and dots depend on the options too: the view is made again
   }
 
   private restoreDefaults(): void {
@@ -401,7 +401,7 @@ export class MapView extends ItemView implements HoverParent {
     this.pick = -1;
     this.plugin.setGraphOptions(this.options);
     this.panel.show(this.options);
-    this.apply();
+    this.reload();
   }
 
   private tell(): void {
