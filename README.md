@@ -35,8 +35,8 @@ on there.
 
 - The icon with the map in the left ribbon opens the map. The commands "Open related notes", "Open map of notes" and
   "Search by meaning" are in the command palette.
-- Click a note to open it, hold Cmd or Ctrl to open it in a new tab, and right-click it for more. With a finger, the
-  first tap in the graph or on the map shows the title and the second one opens the note.
+- Click a note to open it, hold Cmd or Ctrl to open it in a new tab, and right-click it for more. With a finger, a
+  tap in the graph shows the title and a second tap opens the note. On the map, a tap shows a card with a button to open it.
 - The pin keeps the panel on one note while you open others.
 - Keys on the map: arrows move it, `+` and `-` zoom, `0` shows everything, Escape ends a search or a choice.
 
