@@ -129,6 +129,16 @@ describe("the map", () => {
     expect(pairs).toEqual([["food/Bread a.md", "sport/Run a.md"]]);
   });
 
+  test("the groups are the same array while the map is not made again, so the page can compare maps by identity", async () => {
+    await maker.build();
+    const first = maker.current()!.groups;
+    vault.notes.set("food/New.md", "flour and water");
+    await indexer.apply(["food/New.md"]);
+    expect(maker.current()!.groups).toBe(first);
+    await maker.build();
+    expect(maker.current()!.groups).not.toBe(first);
+  });
+
   test("there is no map before one was made", () => {
     expect(maker.current()).toBeUndefined();
   });
