@@ -1,7 +1,7 @@
 // Obsidian's own graph page is internal: the internal plugin "graph", its views and its options. Everything
 // that touches it is in this file. Each step checks what is there and never throws, so a future Obsidian that
 // moves these parts only takes the Links mode away.
-import type { App, ItemView, WorkspaceLeaf } from "obsidian";
+import type { App, EventRef, ItemView, Menu, WorkspaceLeaf } from "obsidian";
 
 export type CoreKind = "graph" | "localgraph";
 
@@ -18,10 +18,14 @@ const HOVER_SOURCE = "graph";
 
 // What this file needs from the app, without its internal types.
 interface Host {
-  internalPlugins?: { getPluginById?: (id: string) => CorePlugin | null | undefined };
+  internalPlugins?: {
+    getPluginById?: (id: string) => CorePlugin | null | undefined;
+    on?: (name: "change", callback: (plugin: unknown) => void) => EventRef;
+  };
   workspace?: {
     registerHoverLinkSource?: (id: string, info: { display: string; defaultMod: boolean }) => void;
     unregisterHoverLinkSource?: (id: string) => void;
+    on?: (name: "leaf-menu", callback: (menu: Menu, leaf: WorkspaceLeaf) => void) => EventRef;
   };
 }
 
@@ -87,4 +91,25 @@ export function setHoverSource(app: App, on: boolean): void {
   const workspace = host(app).workspace;
   if (on) workspace?.registerHoverLinkSource?.(HOVER_SOURCE, { display: "Graph view", defaultMod: false });
   else workspace?.unregisterHoverLinkSource?.(HOVER_SOURCE);
+}
+
+// Obsidian's event for a change of an internal plugin, here: the core graph switched on or off. Undefined when Obsidian
+// has no such event, so the plugin goes on without it.
+export function onCoreSwitch(app: App, listen: (plugin: unknown) => void): EventRef | undefined {
+  try {
+    const plugins = host(app).internalPlugins;
+    return typeof plugins?.on === "function" ? plugins.on("change", listen) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// Obsidian's hidden event for the menu of a tab. Undefined when Obsidian has no such event.
+export function onLeafMenu(app: App, listen: (menu: Menu, leaf: WorkspaceLeaf) => void): EventRef | undefined {
+  try {
+    const workspace = host(app).workspace;
+    return typeof workspace?.on === "function" ? workspace.on("leaf-menu", listen) : undefined;
+  } catch {
+    return undefined;
+  }
 }

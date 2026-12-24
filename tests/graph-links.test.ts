@@ -1,6 +1,6 @@
-import type { App } from "obsidian";
+import type { App, EventRef, Menu, WorkspaceLeaf } from "obsidian";
 import { describe, expect, test, vi } from "vitest";
-import { corePlugin, coreOn, loadCoreOptions, makeCoreView, offersGraph, type CorePlugin } from "../src/view/core-graph";
+import { corePlugin, coreOn, loadCoreOptions, makeCoreView, offersGraph, onCoreSwitch, onLeafMenu, type CorePlugin } from "../src/view/core-graph";
 import { arrowMode, storedMode } from "../src/view/mode-switch";
 
 // A stand-in for the app with Obsidian's internal graph plugin. Only what core-graph.ts reads is here.
@@ -92,6 +92,7 @@ describe("the options of the core graph", () => {
     const plugin = corePluginWith({ enabled: true, instance: { options: { core: true } }, loadData });
     await loadCoreOptions(fakeApp(plugin), true);
     expect(loadData).not.toHaveBeenCalled();
+    expect(plugin.instance!.options).toEqual({ core: true });
   });
 
   test("a file that cannot be read leaves what there is, and does not throw", async () => {
@@ -124,5 +125,36 @@ describe("a view of the core graph", () => {
       },
     });
     expect(makeCoreView(fakeApp(plugin), "graph", {} as never, "kindred-links", "Graph")).toBeUndefined();
+  });
+});
+
+describe("the events of Obsidian that this plugin listens to", () => {
+  test("a change of an internal plugin reaches the listener with the plugin", () => {
+    const ref = { id: 1 } as unknown as EventRef;
+    const on = vi.fn((_name: string, _callback: (plugin: unknown) => void) => ref);
+    const listener = vi.fn();
+    expect(onCoreSwitch({ internalPlugins: { on } } as unknown as App, listener)).toBe(ref);
+    expect(on).toHaveBeenCalledWith("change", listener);
+  });
+
+  test("without the internal events there is no subscription, and nothing throws", () => {
+    expect(onCoreSwitch({} as App, () => undefined)).toBeUndefined();
+    expect(onCoreSwitch({ internalPlugins: {} } as unknown as App, () => undefined)).toBeUndefined();
+    const broken = { internalPlugins: {
+      on: () => {
+        throw new Error("gone");
+      },
+    } };
+    expect(onCoreSwitch(broken as unknown as App, () => undefined)).toBeUndefined();
+  });
+
+  test("the menu of a tab comes from the workspace, and is left out when the workspace has no such event", () => {
+    const ref = { id: 2 } as unknown as EventRef;
+    const on = vi.fn((_name: string, _callback: (menu: Menu, leaf: WorkspaceLeaf) => void) => ref);
+    const listener = vi.fn();
+    expect(onLeafMenu({ workspace: { on } } as unknown as App, listener)).toBe(ref);
+    expect(on).toHaveBeenCalledWith("leaf-menu", listener);
+    expect(onLeafMenu({} as App, () => undefined)).toBeUndefined();
+    expect(onLeafMenu({ workspace: {} } as unknown as App, () => undefined)).toBeUndefined();
   });
 });
