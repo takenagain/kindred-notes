@@ -54,7 +54,8 @@ export class MapView extends ItemView implements HoverParent {
   private legendKey = "";
   private frame = 0;
   private glide: Glide | undefined;
-  private started = false;
+  private started = false; // the first view is fitted
+  private sized = false; // the camera has its size
   private styled = false;
   private drawnMap: unknown;
   private drawnEdges: unknown;
@@ -219,6 +220,7 @@ export class MapView extends ItemView implements HoverParent {
     scene.named = found?.slice(0, NAMED) ?? [];
     scene.lit = found ? this.maskOf(found) : this.pick >= 0 ? this.entryMask() : undefined;
     scene.focus = this.focusPath !== undefined ? this.surroundMask(this.focusPath) : undefined;
+    this.fitFirst();
     this.showLegend();
     this.redraw();
   }
@@ -417,9 +419,16 @@ export class MapView extends ItemView implements HoverParent {
     const { clientWidth: width, clientHeight: height } = this.contentEl;
     if (width === 0 || height === 0 || !this.styled) return;
     this.camera.resize(width, height);
-    if (!this.started) this.camera.fit(WHOLE, this.makeRoom());
-    this.started = true;
+    this.sized = true;
+    this.fitFirst();
     this.redraw();
+  }
+
+  // The first view fits the bulk of the notes. The few far away would make the map a small spot; "Show everything" keeps them.
+  private fitFirst(): void {
+    if (this.started || !this.sized || !this.scene) return;
+    this.camera.fit(areaOf(this.scene.view, this.scene.view.dots, FAR_AWAY), this.makeRoom());
+    this.started = true;
   }
 
   // When the plugin starts, Obsidian adds its styles only after the views that were open are back.
