@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { foldersFrom, isInside, mergeSettings } from "../src/settings-data";
+import { foldersFrom, GRAPH_DEFAULTS, isInside, mergeSettings } from "../src/settings-data";
 
 describe("settings", () => {
   test("missing or broken values fall back to the standard ones", () => {
@@ -20,5 +20,26 @@ describe("settings", () => {
     expect(isInside("food/recipes old/Pie.md", ["food/recipes"])).toBe(false);
     expect(isInside("Food.md", ["food"])).toBe(false);
     expect(isInside("a/b.md", [])).toBe(false);
+  });
+});
+
+describe("graph options", () => {
+  test("missing graph options take the standard ones", () => {
+    expect(mergeSettings(null).graph).toEqual(GRAPH_DEFAULTS);
+    expect(mergeSettings({ graph: "many" }).graph).toEqual(GRAPH_DEFAULTS);
+    expect(GRAPH_DEFAULTS).toMatchObject({ filter: "", alone: true, hubs: false, colours: "topic", least: 75, steps: 1 });
+  });
+
+  test("values from outside are kept only when they are in range", () => {
+    const graph = mergeSettings({
+      graph: { filter: "tag:x", hubs: true, least: 10, colours: "folder", titles: 9.4, dots: 0, lines: 2.5, steps: 7, incoming: "no", outgoing: false },
+    }).graph;
+    expect(graph).toEqual({ ...GRAPH_DEFAULTS, filter: "tag:x", hubs: true, least: 50, colours: "folder", titles: 3, dots: 0.3, lines: 2.5, steps: 3, outgoing: false });
+    expect(mergeSettings({ graph: { least: 99, titles: -5, steps: 0, colours: "rainbow", filter: 4, dots: Number.NaN } }).graph).toEqual({
+      ...GRAPH_DEFAULTS,
+      least: 95,
+      titles: -3,
+      steps: 1,
+    });
   });
 });
