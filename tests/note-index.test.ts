@@ -55,13 +55,13 @@ describe("related notes", () => {
   test("folder names pull notes together", () => {
     const plain = new NoteIndex();
     const odd = axis({ 20: 1 });
-    for (const [path, v] of [["a/One.md", odd], ["a/Two.md", axis({ 21: 1 })], ["b/Three.md", axis({ 22: 1 })], ["b/Four.md", axis({ 23: 1 })]] as const) {
+    for (const [path, v] of [["plants/One.md", odd], ["plants/Two.md", axis({ 21: 1 })], ["music/Three.md", axis({ 22: 1 })], ["music/Four.md", axis({ 23: 1 })]] as const) {
       plain.set(entry(path, [v]));
     }
-    plain.folders.set("a", toBytes(axis({ 30: 1 })));
-    plain.folders.set("b", toBytes(axis({ 31: 1 })));
+    plain.folders.set("plants", toBytes(axis({ 30: 1 })));
+    plain.folders.set("music", toBytes(axis({ 31: 1 })));
     plain.changed();
-    expect(paths(plain.related("a/One.md", 1))).toEqual(["a/Two.md"]);
+    expect(paths(plain.related("plants/One.md", 1))).toEqual(["plants/Two.md"]);
   });
 
   test("a note that is not in the index can ask with its own entry", () => {
