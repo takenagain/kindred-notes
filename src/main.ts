@@ -38,7 +38,10 @@ export default class KindredNotesPlugin extends Plugin {
     this.register(() => URL.revokeObjectURL(program));
     this.engine = new Engine({
       createWorker: () => new Worker(program, { name: "Kindred Notes" }) as unknown as WorkerLike,
-      loadModel: () => vault.adapter.readBinary(`${folder}/${MODEL}`),
+      loadModel: () =>
+        vault.adapter.readBinary(`${folder}/${MODEL}`).catch(() => {
+          throw new Error(`The file ${MODEL} is missing in the folder of this plugin. If this device got the plugin through sync, sync again.`);
+        }),
       maxWorkers: Platform.isMobile ? 1 : 4,
       idleMs: IDLE_MS,
       graphics: Platform.isDesktopApp,

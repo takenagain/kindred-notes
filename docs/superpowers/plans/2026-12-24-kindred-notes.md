@@ -7,15 +7,17 @@ forbidden, every module is tested first with vitest, no real note text in fixtur
 
 - [x] 1. Engine: `tools/model/build_model.py`, `native/kernel.c`, `src/engine/{model-file,tokenizer,encoder}.ts`.
       Test: token numbers equal, similarity to the original at least 0.995.
-- [ ] 2. Text: `src/text/{prepare,words}.ts`.
-- [ ] 3. Index in memory and on disk: `src/index/{format,store,notes}.ts`.
-- [ ] 4. Worker and pool: `src/engine/{worker,client}.ts`.
-- [ ] 5. Indexer: `src/index/indexer.ts` (scan, follow changes, save).
-- [ ] 6. Map: `src/map/{neighbours,groups,layout,names,build}.ts`.
-- [ ] 7. Views: `src/view/{panel,panel-graph,map-view,footer,open}.ts`, `styles.css`.
-- [ ] 8. Agents: `src/mcp/bridge.ts`.
-- [ ] 9. Plugin and settings: `src/{main,settings}.ts`.
-- [ ] 10. Test in Obsidian on a copy of the vault, then on the iPad rig. Review by a fresh pair of eyes. Install.
+- [x] 2. Text: `src/text/{prepare,words}.ts`.
+- [x] 3. Index in memory and on disk: `src/index/{format,store,note-index,fresh-note}.ts`.
+- [x] 4. Worker and pool: `src/engine/{worker,engine}.ts`.
+- [x] 5. Indexer: `src/index/indexer.ts` (scan, follow changes, save).
+- [x] 6. Map: `src/map/{neighbours,groups,layout,names,colours,build,map-maker}.ts`.
+- [x] 7. Views: `src/view/{panel,small-graph,note-list,map-view,map-picture,bottom}.ts`, `styles.css`.
+- [x] 8. Agents: `src/mcp/{agent-tools,finder}.ts`.
+- [x] 9. Plugin and settings: `src/{core,main,settings}.ts`.
+- [x] 10. Graphics chip: `src/engine/{gpu,shaders}.ts`, choice in `src/engine/engine.ts`.
+- [x] 11. Test in Obsidian on a copy of the vault, then on the iPad rig.
+- [ ] 12. Review by a fresh pair of eyes. Install.
 
 **Look hard at:** a half-synced index, a note edited while it is being computed, two computers that both write, a
 vault with ten notes, a note without text, very long notes, a change of the MCP plugin.
