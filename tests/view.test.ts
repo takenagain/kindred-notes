@@ -116,16 +116,24 @@ describe("moving the camera", () => {
     const camera = new Camera();
     camera.resize(800, 500);
     camera.fit(square);
-    camera.show({ left: 100, top: 100, right: 200, bottom: 200 }, { left: 300, top: 0, bottom: 0 });
+    camera.show({ left: 100, top: 100, right: 200, bottom: 200 }, { left: 300, right: 0, top: 0, bottom: 0 });
     expect(camera.toScreen(150, 150).x).toBeCloseTo(550, 6);
     expect(camera.toScreen(100, 150).x).toBeGreaterThan(300);
     expect(camera.toScreen(200, 150).x).toBeLessThan(800);
   });
 
+  test("the first view keeps free room at the right too: the area is smaller and sits to the left", () => {
+    const camera = new Camera();
+    camera.resize(800, 500);
+    camera.fit(square, { left: 0, right: 200, top: 0, bottom: 0 });
+    expect(camera.toScreen(500, 500).x).toBeCloseTo(300, 6);
+    expect(camera.toScreen(1000, 500).x).toBeLessThan(600);
+  });
+
   test("shows an area between bars at the top and the bottom, from the first view on", () => {
     const camera = new Camera();
     camera.resize(400, 800);
-    camera.fit({ left: 0, top: 0, right: 100, bottom: 1000 }, { left: 0, top: 50, bottom: 150 });
+    camera.fit({ left: 0, top: 0, right: 100, bottom: 1000 }, { left: 0, right: 0, top: 50, bottom: 150 });
     expect(camera.toScreen(50, 500).y).toBeCloseTo(350, 6);
     expect(camera.toScreen(50, 0).y).toBeGreaterThan(50);
     expect(camera.toScreen(50, 1000).y).toBeLessThan(650);

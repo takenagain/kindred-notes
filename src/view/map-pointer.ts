@@ -142,3 +142,9 @@ export function pageKey(page: KeyPage, event: KeyboardEvent): boolean {
   page.redraw();
   return true;
 }
+
+// A key of the page, when the page is the active one and no field has the key. Nothing else sees the key then.
+export function pageKeyDown(event: KeyboardEvent, root: HTMLElement, active: boolean, page: KeyPage): void {
+  if (!keyIsPages(event, root, active)) return;
+  if (pageKey(page, event)) event.preventDefault();
+}
