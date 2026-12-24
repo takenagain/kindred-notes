@@ -18,14 +18,44 @@ One computer keeps the index. It uses the graphics chip (WebGPU, which is Metal 
 and otherwise the processor. The index is a set of small files in the plugin's folder, so the sync that carries your
 vault also carries the index, the map and the table of links and similar notes.
 
-Phones and tablets never write the index and never make the map. They read the map and the table. They compute two
-things themselves: the words you search for (in the search by meaning, on the Topics page and in the side panel), and
-the notes on the screen that are new or were edited on that device and are not in the index yet. A tablet or a phone
-shows no map before the computer that keeps the index has run this version once: that run writes the table of links
-and similar notes again, with the similar pairs of folders that are left out or off the map.
+Phones and tablets never write the index and never make the map. They read the map and the table, and compute only the
+words you search for and the notes that changed there (see below). A tablet or a phone shows no map before the
+computer that keeps the index has run version 0.3 or later once.
 
 With 3,300 notes, the first index takes about a minute on an M2 Max with its graphics chip, and about seven minutes
-without it. After that, only what changes is computed, half a minute after the last edit of a note.
+without it. After that, only what changes is computed.
+
+## When notes change
+
+The index follows your notes on every device. Nothing has to be started by hand.
+
+| What happens to a note | What the plugin does |
+|---|---|
+| Created or edited | It is found by its new text half a minute after the last edit. The note on the screen does not wait |
+| Renamed or moved, also with its folder | It counts under its new name at once |
+| Deleted | It is gone from the lists, the search and the map at once |
+| Links added or taken away | The Topics page shows the links that Obsidian has at that moment |
+| Changed while Obsidian was closed | It is found at the next start, by the time in the file |
+
+The computer that keeps the index writes these changes to the index files, and sync carries them on. A device that only
+reads the index keeps them for itself until then: it works out the changed notes and lays them over the index it has.
+It writes nothing into the vault for this, so there is nothing to sync and nothing that can conflict. When the index of
+your computer has the same text, it takes over again.
+
+A tablet has little memory and a battery, so this work has limits there:
+
+- Notes are first compared with the index, which needs no model. Only sections that are new are computed, newest note
+  first, one section at a time, with a rest after each that is as long as the work took.
+- It works only while Obsidian is in front, and at most about three minutes in an hour.
+- If Obsidian is ended in the middle of the work, which is what iPadOS does when memory runs out, the work stops for a
+  day. The switch in the settings starts it again at once.
+- When more than 200 notes need computing, for example after an import, or 500 notes are newer here than in the index,
+  they are left to the computer.
+- A question that you type goes in between.
+
+In a test with 3,300 notes and the page of topics open, computing 74 sections took nine seconds and 75 MB of memory,
+which was given back after it. The settings page says how many notes are newer on the device than in the index, how many
+wait, and why. The switch "Work out changed notes on this device" turns the work off.
 
 ## Memory on tablets and phones
 
@@ -100,6 +130,7 @@ the first time.
 | Folders to leave out | never suggested, for example templates |
 | Folders to leave off the map | suggested, but not on the map, for example a large archive |
 | This computer keeps the index up to date | for this device only: switch it off on every computer but one |
+| Work out changed notes on this device | for this device only, where the index is read and not kept |
 | Search by meaning for agents | the two tools for AI agents |
 
 ## What it stores
@@ -107,6 +138,9 @@ the first time.
 Notes are only read, never changed. The index holds paths, names of folders and groups, and numbers. It holds no text
 of your notes. Still, treat it like the notes themselves: titles are readable in it, and the numbers allow guesses
 about the content.
+
+A device that reads the index keeps the same kind of data for the notes that changed there, in the database that Obsidian
+has on that device. It is not in the vault, and sync does not carry it.
 
 ## Limits
 
