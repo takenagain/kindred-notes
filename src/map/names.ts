@@ -2,7 +2,10 @@
 import { words } from "../text/words";
 
 const TITLE = 1;
+const FOLDER = 0.7; // folders do not decide which notes belong together, but their names are good words for a group
 const TEXT = 0.4; // a word in the text says less than one in the title
+const WEAKEST = 0.35; // a further word must say at least this much of what the first one says
+const PAIR = 0.6; // two words are taken for one of them if they say at least this much of what that one says
 
 const DULL = new Set(
   (
@@ -23,7 +26,20 @@ interface Term {
   form: string;
 }
 
-const isDull = (word: string): boolean => word.length < 2 || DULL.has(word.toLowerCase()) || /^[\d.,:%-]+$/.test(word) || (word.length === 2 && word !== word.toUpperCase());
+// "03-March" and "2026" say when a note was written, not what it is about.
+const isDull = (form: string): boolean => {
+  const word = form.replace(/^[\d.,:%-]+|[\d.,:%-]+$/g, "");
+  return word.length < 2 || DULL.has(word.toLowerCase()) || (word.length === 2 && word !== word.toUpperCase());
+};
+
+// The names of the two folders closest to the note that say something: "work/2026/meal-prep" gives "work" and "meal prep".
+const foldersIn = (folder: string): string =>
+  folder
+    .split("/")
+    .map((name) => name.replace(/[-_]+/g, " "))
+    .filter((name) => termsIn(name, false).length > 0)
+    .slice(-2)
+    .join("\n");
 
 function termsIn(text: string, pairs: boolean): Term[] {
   const out: Term[] = [];
@@ -56,17 +72,21 @@ export class Namer {
   }
 
   // One note and the groups it is in.
-  add(groups: number[], title: string, text: string): void {
+  add(groups: number[], title: string, folder: string, text: string): void {
     const found = new Map<string, number>();
     const take = (terms: Term[], weight: number): void => {
+      const seen = new Set<string>();
       for (const { key, form } of terms) {
+        if (seen.has(key)) continue;
+        seen.add(key);
         found.set(key, Math.max(found.get(key) ?? 0, weight));
         let forms = this.forms.get(key);
         if (!forms) this.forms.set(key, (forms = new Map()));
-        forms.set(form, (forms.get(form) ?? 0) + 1);
+        forms.set(form, (forms.get(form) ?? 0) + weight);
       }
     };
     take(termsIn(title, true), TITLE);
+    take(termsIn(foldersIn(folder), true), FOLDER);
     take(termsIn(text, false), TEXT);
     this.notes++;
     for (const [key, weight] of found) this.all.set(key, (this.all.get(key) ?? 0) + weight);
@@ -104,8 +124,10 @@ export class Namer {
     ranked.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
     const chosen: string[] = [];
     const parts = new Set<string>();
-    for (const [key] of ranked) {
-      if (chosen.length === wanted) break;
+    for (const [word, s] of ranked) {
+      if (chosen.length === wanted || s < ranked[0]![1] * WEAKEST) break;
+      // "meal prep" says more than "meal", even when a few more notes have only the one word.
+      const key = ranked.find(([k, other]) => k.includes(" ") && k.split(" ").includes(word) && other >= s * PAIR)?.[0] ?? word;
       const own = key.split(" ");
       if (own.some((w) => parts.has(w))) continue;
       own.forEach((w) => parts.add(w));

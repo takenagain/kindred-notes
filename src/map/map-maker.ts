@@ -67,7 +67,7 @@ export class MapMaker {
       const text = await vault.read(path).catch(() => "");
       const note = prepareNote(path, text, store.repeated);
       const title = noteTitle(path);
-      namer.add([made.groups[i]!, place[i]!], title, note.inputs.map((input) => (input.startsWith(title) ? input.slice(title.length) : input)).join("\n"));
+      namer.add([made.groups[i]!, place[i]!], title, path.slice(0, Math.max(0, path.lastIndexOf("/"))), note.inputs.map((input) => (input.startsWith(title) ? input.slice(title.length) : input)).join("\n"));
       if (i % 40 === 39) await pause();
     }
     const names = namer.names(WORDS_PER_NAME);

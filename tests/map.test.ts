@@ -177,8 +177,8 @@ describe("names", () => {
   test("say what is common in the group and rare outside it", () => {
     const namer = new Namer([-1, -1]);
     for (let i = 0; i < 10; i++) {
-      namer.add([0], `Sourdough ${i}`, `the starter needs flour and water, baking bread at home ${i}`);
-      namer.add([1], `Marathon week ${i}`, `the long run and the training plan for running shoes ${i}`);
+      namer.add([0], `Sourdough ${i}`, "", `the starter needs flour and water, baking bread at home ${i}`);
+      namer.add([1], `Marathon week ${i}`, "", `the long run and the training plan for running shoes ${i}`);
     }
     const [bread, run] = namer.names(2);
     expect(bread!.toLowerCase()).toContain("sourdough");
@@ -189,8 +189,8 @@ describe("names", () => {
   test("keep the usual spelling and do not repeat a word", () => {
     const namer = new Namer([-1, -1]);
     for (let i = 0; i < 6; i++) {
-      namer.add([0], "AI agents", "AI agents write code. AI agent");
-      namer.add([1], "Garden", "soil and seeds");
+      namer.add([0], "AI agents", "", "AI agents write code. AI agent");
+      namer.add([1], "Garden", "", "soil and seeds");
     }
     const [name] = namer.names(2);
     expect(name).toContain("AI");
@@ -200,9 +200,9 @@ describe("names", () => {
   test("a part of a group is named after what sets it apart inside the group", () => {
     const namer = new Namer([-1, -1, 0, 0]);
     for (let i = 0; i < 5; i++) {
-      namer.add([0, 2], "Bread rye", "bread with rye");
-      namer.add([0, 3], "Bread wheat", "bread with wheat");
-      namer.add([1], "Garden", "soil");
+      namer.add([0, 2], "Bread rye", "", "bread with rye");
+      namer.add([0, 3], "Bread wheat", "", "bread with wheat");
+      namer.add([1], "Garden", "", "soil");
     }
     const names = namer.names(1);
     expect(names[0]).toBe("Bread");
@@ -210,10 +210,42 @@ describe("names", () => {
     expect(names[3]).toMatch(/wheat/i);
   });
 
+  test("can come from the two folders closest to the notes, without years, months and hyphens", () => {
+    const namer = new Namer([-1, -1, -1]);
+    for (let i = 0; i < 6; i++) {
+      namer.add([0], `2026-03-0${i + 1}`, "diary/2026/03-March", `thing${i}`);
+      namer.add([1], `Pasta ${i}`, "home/kitchen/meal-prep", `stuff${i}`);
+      namer.add([2], `Tool ${i}`, "home/garage", `other${i}`);
+    }
+    const [diary, meals, garage] = namer.names(3);
+    expect(diary).toBe("Diary");
+    expect(meals!.toLowerCase()).toContain("meal prep");
+    expect(meals!.toLowerCase()).not.toContain("home");
+    expect(garage!.toLowerCase()).toContain("garage");
+  });
+
+  test("use the form that most notes have, not the one repeated most in a single note", () => {
+    const namer = new Namer([-1, -1]);
+    for (let i = 0; i < 6; i++) {
+      namer.add([0], "", "reading", i === 0 ? "read read read read read read read read read read read read read read read read read read read" : "");
+      namer.add([1], "Garden", "", "soil");
+    }
+    expect(namer.names(1)[0]).toBe("Reading");
+  });
+
+  test("leave out further words that say much less than the first", () => {
+    const namer = new Namer([-1, -1]);
+    for (let i = 0; i < 20; i++) {
+      namer.add([0], "Sourdough", "", i < 2 ? "umbrella" : "");
+      namer.add([1], "Garden", "", "soil");
+    }
+    expect(namer.names(3)[0]).toBe("Sourdough");
+  });
+
   test("groups without words, or with the same words, still get different names", () => {
     const namer = new Namer([-1, -1]);
-    namer.add([0], "", "");
-    namer.add([1], "2026-12-24", "");
+    namer.add([0], "", "", "");
+    namer.add([1], "2026-12-24", "", "");
     expect(new Set(namer.names(2)).size).toBe(2);
     expect(namer.names(2).every((n) => n.length > 0)).toBe(true);
   });
