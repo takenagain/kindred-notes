@@ -1,6 +1,6 @@
 {
   "name": "kindred-notes",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Obsidian plugin: related notes beside the open note, a map of all notes grouped by meaning, and search by meaning. Fully offline.",
   "main": "main.js",
   "type": "module",
