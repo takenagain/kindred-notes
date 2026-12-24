@@ -17,7 +17,10 @@ forbidden, every module is tested first with vitest, no real note text in fixtur
 - [x] 9. Plugin and settings: `src/{core,main,settings}.ts`.
 - [x] 10. Graphics chip: `src/engine/{gpu,shaders}.ts`, choice in `src/engine/engine.ts`.
 - [x] 11. Test in Obsidian on a copy of the vault, then on the iPad rig.
-- [ ] 12. Review by a fresh pair of eyes. Install.
+- [x] 12. Review by a fresh pair of eyes. Install.
+
+Decided after the review: settings are one file for all devices, so when two devices change a setting before they
+sync, the later one wins. The limit of 300 sections per note stays, because it bounds the memory on a tablet.
 
 **Look hard at:** a half-synced index, a note edited while it is being computed, two computers that both write, a
 vault with ten notes, a note without text, very long notes, a change of the MCP plugin.

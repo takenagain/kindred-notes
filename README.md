@@ -14,8 +14,8 @@ account, no paid version and no network code in it.
 
 One computer keeps the index. It uses the graphics chip (WebGPU, which is Metal on a Mac) when there is a lot to do,
 and otherwise the processor. The index is a set of small files in the plugin's folder, so the sync that carries your
-vault also carries the index. Phones and tablets only read it. They compute the open note if it is new or was edited
-there, and the words you search for.
+vault also carries the index. Phones and tablets only read it. They compute the notes on the screen if they are new or
+were edited there, and the words you search for.
 
 With 3,300 notes, the first index takes about a minute on an M2 Max with its graphics chip, and about seven minutes
 without it. After that, only what changes is computed, half a minute after the last edit of a note.
@@ -58,7 +58,8 @@ about the content.
 ## Limits
 
 - The model knows English. Notes in other languages are found by their exact words, and hardly by meaning.
-- Only Markdown notes are read, no PDF files and no canvases.
+- Only Markdown notes are read, no PDF files and no canvases. Of a very long note, the first 300 sections count, each
+  with up to 1,000 characters.
 - Two parts use things that Obsidian does not document: the place for the list at the bottom in reading mode, and the
   connection to "Local Vault MCP". If one of them changes, that part stays away and the rest keeps working.
 
