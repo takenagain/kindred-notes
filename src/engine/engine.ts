@@ -48,6 +48,7 @@ export class Engine {
   private idle: ReturnType<typeof setTimeout> | undefined;
   private closed = false;
   private waiting = false;
+  private resting = false; // told to rest while there was work
   private lastId = 0;
   private graphics: boolean; // false once it turned out not to work
 
@@ -72,9 +73,10 @@ export class Engine {
     return this.add({ type: "near", vectors, count }, false);
   }
 
-  // Ends the workers now instead of later, unless there is work.
+  // Ends the workers now, or as soon as the work is done, instead of after the usual time.
   rest(): void {
-    if (this.waiting || this.queue.length > 0 || this.members.some((m) => m.jobs.length > 0)) return;
+    this.resting = this.waiting || this.queue.length > 0 || this.members.some((m) => m.jobs.length > 0);
+    if (this.resting) return;
     clearTimeout(this.idle);
     for (const member of [...this.members]) this.drop(member);
   }
@@ -88,6 +90,7 @@ export class Engine {
 
   private add<T>(request: Request, urgent: boolean): Promise<T> {
     if (this.closed) return Promise.reject(new Error("The engine was closed."));
+    this.resting = false;
     return new Promise<T>((resolve, reject) => {
       const job: Job = { request, resolve: resolve as (result: never) => void, reject };
       if (urgent) this.queue.unshift(job);
@@ -114,7 +117,8 @@ export class Engine {
       void this.run(free);
     }
     if (this.members.every((m) => m.jobs.length === 0)) {
-      this.idle = setTimeout(() => this.rest(), this.options.idleMs);
+      if (this.resting) this.rest();
+      else this.idle = setTimeout(() => this.rest(), this.options.idleMs);
     }
   }
 

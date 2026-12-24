@@ -127,11 +127,10 @@ describe("the pool", () => {
     expect(FakeWorker.all).toHaveLength(2);
   });
 
-  test("ends the workers at once when it is told to rest, but not in the middle of work", async () => {
+  test("ends the workers at once when it is told to rest", async () => {
     const e = engine();
     e.rest();
     const first = e.embed(["a"]);
-    e.rest();
     await vi.advanceTimersByTimeAsync(100);
     await first;
     expect(FakeWorker.all[0]!.ended).toBe(false);
@@ -141,6 +140,30 @@ describe("the pool", () => {
     await vi.advanceTimersByTimeAsync(100);
     await again;
     expect(FakeWorker.all).toHaveLength(2);
+  });
+
+  // iPadOS stops the timers of an app in the background, so the usual wait would keep the model in memory.
+  test("told to rest in the middle of work, it ends the workers as soon as the work is done", async () => {
+    const e = engine();
+    const first = e.embed(["a"]);
+    await vi.advanceTimersByTimeAsync(15);
+    e.rest();
+    expect(FakeWorker.all[0]!.ended).toBe(false);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(await first).toHaveLength(256);
+    expect(FakeWorker.all[0]!.ended).toBe(true);
+  });
+
+  test("work that comes after that is done, and the workers stay for the usual time", async () => {
+    const e = engine(1);
+    const first = e.embed(["a"]);
+    await vi.advanceTimersByTimeAsync(15);
+    e.rest();
+    const second = e.question("b");
+    await vi.advanceTimersByTimeAsync(50);
+    await Promise.all([first, second]);
+    expect(FakeWorker.all).toHaveLength(1);
+    expect(FakeWorker.all[0]!.ended).toBe(false);
   });
 
   test("an error reaches the caller and the pool goes on", async () => {
