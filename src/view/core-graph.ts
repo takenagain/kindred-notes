@@ -67,6 +67,34 @@ export async function loadCoreOptions(app: App, always: boolean): Promise<void> 
   }
 }
 
+// The parts of a graph's renderer that its close reaches: the Pixi app it draws with, and Obsidian's clean-up.
+interface GraphRenderer {
+  px?: { renderer?: unknown; destroy?: (removeView: boolean, options: object) => void } | null;
+  destroyGraphics?: () => void;
+}
+
+// Obsidian closes a view by taking its element off the page first, and only then runs the view's own close. The graph
+// destroys its Pixi app only while its frame is still on the page, and on the iOS canvas path it never does. The app
+// then stays in memory, with the renderer, the nodes and the listeners of every graph that was closed. So the page does
+// the clean-up before the element goes. What is not there is left alone, and a clean-up that throws does not stop the close.
+export function releaseGraphOnClose(view: ItemView): void {
+  const host = view as unknown as { close?: () => Promise<void>; renderer?: GraphRenderer };
+  const close = host.close;
+  if (typeof close !== "function") return;
+  host.close = () => {
+    const renderer = host.renderer;
+    const app = renderer?.px;
+    try {
+      renderer?.destroyGraphics?.();
+      // A destroyed app has no renderer left. The app is destroyed here only when the graph has not done it.
+      if (app?.renderer && typeof app.destroy === "function") app.destroy(true, { children: true, texture: true, baseTexture: true });
+    } catch {
+      // The view still closes.
+    }
+    return close.call(view);
+  };
+}
+
 // The view that Obsidian makes for one of its kinds, with our type and title. Undefined when Obsidian does not offer it.
 export function makeCoreView(app: App, kind: CoreKind, leaf: WorkspaceLeaf, type: string, title: string): ItemView | undefined {
   const views = corePlugin(app)?.views;
@@ -75,6 +103,7 @@ export function makeCoreView(app: App, kind: CoreKind, leaf: WorkspaceLeaf, type
     if (!view) return undefined;
     view.getViewType = () => type;
     view.getDisplayText = () => title;
+    releaseGraphOnClose(view);
     return view;
   } catch {
     return undefined;

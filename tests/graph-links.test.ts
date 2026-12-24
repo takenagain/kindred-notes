@@ -128,6 +128,98 @@ describe("a view of the core graph", () => {
   });
 });
 
+// A stand-in for a view of the core graph after Obsidian made it: its close, and a renderer with a Pixi app. The app
+// is destroyed like Pixi does it (its renderer goes to null). With `frameOnPage` false, the renderer leaves the app
+// alone, as Obsidian's graph does on the iOS canvas path and when its frame has already been taken off the page.
+function fakeGraphView(calls: string[], options: { frameOnPage?: boolean; fails?: boolean; noRenderer?: boolean } = {}) {
+  const app = {
+    renderer: { events: { setTargetElement: vi.fn(() => calls.push("events")) } } as { events: unknown } | null,
+    destroy: vi.fn<(removeView: boolean, options: object) => void>(() => {
+      calls.push("app.destroy");
+      app.renderer = null;
+    }),
+  };
+  const renderer: { px: typeof app | null; destroyGraphics: () => void } = {
+    px: app,
+    destroyGraphics: () => {
+      calls.push("destroyGraphics");
+      if (options.fails) throw new Error("no frame");
+      renderer.px = null;
+      if (options.frameOnPage !== false && app.renderer) app.destroy(true, { children: true, texture: true, baseTexture: true });
+    },
+  };
+  // The close of Obsidian's view: the test keeps this spy, because the view's own close is replaced by the wrapper.
+  const close = vi.fn(async () => {
+    calls.push("close");
+  });
+  const view = {
+    renderer: options.noRenderer ? undefined : renderer,
+    getViewType: () => "kindred-links",
+    getDisplayText: () => "Graph",
+    close,
+  };
+  return { view, app, renderer, close };
+}
+
+describe("the graph of a closed view", () => {
+  const graphWith = (view: unknown) => {
+    const plugin = corePluginWith({ views: { graph: () => view } });
+    return makeCoreView(fakeApp(plugin), "graph", {} as never, "kindred-links", "Graph") as unknown as { close(): Promise<void> };
+  };
+
+  test("the Pixi app is destroyed before the view's own close takes the element away", async () => {
+    const calls: string[] = [];
+    const { view, app } = fakeGraphView(calls);
+    await graphWith(view).close();
+    expect(app.destroy).toHaveBeenCalledTimes(1);
+    expect(calls.indexOf("app.destroy")).toBeLessThan(calls.indexOf("close"));
+  });
+
+  test("the app is destroyed with its children, textures and base textures, as the graph does it", async () => {
+    const calls: string[] = [];
+    const { view, app } = fakeGraphView(calls);
+    await graphWith(view).close();
+    expect(app.destroy).toHaveBeenCalledWith(true, { children: true, texture: true, baseTexture: true });
+  });
+
+  test("an app that the graph left alive, with its frame off the page, is destroyed as well", async () => {
+    const calls: string[] = [];
+    const { view, app } = fakeGraphView(calls, { frameOnPage: false });
+    await graphWith(view).close();
+    expect(app.destroy).toHaveBeenCalledTimes(1);
+    expect(app.renderer).toBeNull();
+  });
+
+  test("an app that the graph destroyed already is not destroyed twice", async () => {
+    const calls: string[] = [];
+    const { view, app } = fakeGraphView(calls, { frameOnPage: true });
+    await graphWith(view).close();
+    expect(app.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  test("the view's own close still runs, and its promise is the one that comes back", async () => {
+    const calls: string[] = [];
+    const { view, close } = fakeGraphView(calls);
+    await graphWith(view).close();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(calls[calls.length - 1]).toBe("close");
+  });
+
+  test("a view without a renderer closes as before, and nothing throws", async () => {
+    const calls: string[] = [];
+    const { view } = fakeGraphView(calls, { noRenderer: true });
+    await expect(graphWith(view).close()).resolves.toBeUndefined();
+    expect(calls).toEqual(["close"]);
+  });
+
+  test("a clean-up that fails does not stop the close", async () => {
+    const calls: string[] = [];
+    const { view } = fakeGraphView(calls, { fails: true });
+    await expect(graphWith(view).close()).resolves.toBeUndefined();
+    expect(calls).toContain("close");
+  });
+});
+
 describe("the events of Obsidian that this plugin listens to", () => {
   test("a change of an internal plugin reaches the listener with the plugin", () => {
     const ref = { id: 1 } as unknown as EventRef;
