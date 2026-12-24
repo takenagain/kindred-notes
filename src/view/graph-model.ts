@@ -3,14 +3,9 @@
 // surroundings are answered from index arrays, so that they can run on every mouse move.
 import { COLOURS } from "../map/colours";
 import type { CurrentMap } from "../map/map-maker";
+import type { GraphEdges } from "../index/edges";
 import type { GraphOptions } from "../settings-data";
 import { readFilter, type FilterNote } from "./graph-filter";
-
-// The table of links, as core.edges() gives it (GraphEdges in src/index/edges.ts).
-export interface LinkEdges {
-  links: { from: string; to: string; count: number }[];
-  similar: { a: string; b: string; score: number }[];
-}
 
 export interface NoteFact {
   title: string;
@@ -19,7 +14,7 @@ export interface NoteFact {
 
 export interface GraphData {
   map: CurrentMap | undefined;
-  edges: LinkEdges;
+  edges: GraphEdges; // core.edges()
   fact: (path: string) => NoteFact; // title and tags of a note, on the map or not
 }
 

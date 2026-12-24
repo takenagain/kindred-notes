@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { buildGraph, colourOf, legendOf, neighbours, nodeOf, surroundings, viewOf, type GraphData, type LinkEdges } from "../src/view/graph-model";
+import { buildGraph, colourOf, legendOf, neighbours, nodeOf, surroundings, viewOf, type GraphData } from "../src/view/graph-model";
+import type { GraphEdges } from "../src/index/edges";
 import type { CurrentMap, MapNote } from "../src/map/map-maker";
 import type { StoredGroup } from "../src/map/types";
 import { GRAPH_DEFAULTS, type GraphOptions } from "../src/settings-data";
@@ -24,7 +25,7 @@ const map: CurrentMap = {
     at("sport/E.md", 101, 100, 1, 4),
   ],
 };
-const edges: LinkEdges = {
+const edges: GraphEdges = {
   links: [
     { from: "food/A.md", to: "food/B.md", count: 1 },
     { from: "food/C.md", to: "food/A.md", count: 2 },
