@@ -236,6 +236,10 @@
   padding: 0;
   overflow: hidden;
 }
+/* With Obsidian's floating bar on a phone, the bar is about 62 px high even when Obsidian sets no spacing for it. */
+.is-mobile.is-floating-nav .workspace-leaf-content[data-type="kindred-map"] .view-content {
+  --kindred-covered: var(--view-bottom-spacing, 64px);
+}
 .kindred-map canvas {
   position: absolute;
   inset: 0;
