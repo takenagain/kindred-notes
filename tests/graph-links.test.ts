@@ -97,7 +97,7 @@ describe("the options of the core graph", () => {
 
 describe("a view of the core graph", () => {
   test("is made by Obsidian and gets our type and title", () => {
-    const view = makeCoreView(fakeApp(corePluginWith()), "graph", {} as never, "kindred-links", "Graph") as unknown as {
+    const view = makeCoreView(fakeApp(corePluginWith()), "graph", {} as never, "kindred-links", "Graph", true) as unknown as {
       getViewType(): string;
       getDisplayText(): string;
     };
@@ -105,8 +105,23 @@ describe("a view of the core graph", () => {
     expect(view.getDisplayText()).toBe("Graph");
   });
 
+  test("draws with light parts, by the rules of the device", () => {
+    for (const small of [true, false]) {
+      const asked: unknown[] = [];
+      const renderer = { initGraphics: () => undefined, destroyGraphics: () => undefined, setData: () => undefined, setRenderOptions: () => undefined };
+      const own = { ...renderer };
+      const plugin = corePluginWith({ views: { graph: () => ({ renderer }) } });
+      makeCoreView(fakeApp(plugin), "graph", {} as never, "kindred-links", "Graph", small);
+      expect(renderer.setData).not.toBe(own.setData);
+      const canvas = { getContext: (...args: [kind: string, attributes: unknown]) => asked.push(args[1]) };
+      (renderer.initGraphics as (canvas: unknown) => void)(canvas);
+      canvas.getContext("webgl2", { antialias: true });
+      expect(asked).toEqual([small ? { antialias: false, depth: false, stencil: false } : { antialias: true }]);
+    }
+  });
+
   test("is not made when Obsidian does not offer it", () => {
-    expect(makeCoreView(fakeApp(null), "localgraph", {} as never, "kindred-local-links", "Local graph")).toBeUndefined();
+    expect(makeCoreView(fakeApp(null), "localgraph", {} as never, "kindred-local-links", "Local graph", true)).toBeUndefined();
   });
 
   test("is not made when Obsidian's creator throws", () => {
@@ -117,7 +132,7 @@ describe("a view of the core graph", () => {
         },
       },
     });
-    expect(makeCoreView(fakeApp(plugin), "graph", {} as never, "kindred-links", "Graph")).toBeUndefined();
+    expect(makeCoreView(fakeApp(plugin), "graph", {} as never, "kindred-links", "Graph", true)).toBeUndefined();
   });
 });
 
@@ -157,7 +172,7 @@ function fakeGraphView(calls: string[], options: { frameOnPage?: boolean; fails?
 describe("the graph of a closed view", () => {
   const graphWith = (view: unknown) => {
     const plugin = corePluginWith({ views: { graph: () => view } });
-    return makeCoreView(fakeApp(plugin), "graph", {} as never, "kindred-links", "Graph") as unknown as { close(): Promise<void> };
+    return makeCoreView(fakeApp(plugin), "graph", {} as never, "kindred-links", "Graph", true) as unknown as { close(): Promise<void> };
   };
 
   test("the Pixi app is destroyed before the view's own close takes the element away", async () => {

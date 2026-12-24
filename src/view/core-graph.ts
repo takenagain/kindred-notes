@@ -1,7 +1,8 @@
 // Obsidian's own graph page is internal: the internal plugin "graph", its views and its options. Everything
-// that touches it is in this file. Each step checks what is there and never throws, so a future Obsidian that
-// moves these parts only takes the Links mode away.
+// that touches it is in this file, and what the graph draws with is in lean-graph.ts. Each step checks what is there
+// and never throws, so a future Obsidian that moves these parts only takes the Links mode away.
 import type { App, EventRef, ItemView, Menu, WorkspaceLeaf } from "obsidian";
+import { leanGraph } from "./lean-graph";
 
 export type CoreKind = "graph" | "localgraph";
 
@@ -90,13 +91,15 @@ export function releaseGraphOnClose(view: ItemView): void {
 }
 
 // The view that Obsidian makes for one of its kinds, with our type and title. Undefined when Obsidian does not offer it.
-export function makeCoreView(app: App, kind: CoreKind, leaf: WorkspaceLeaf, type: string, title: string): ItemView | undefined {
+// `small`: a device with little memory.
+export function makeCoreView(app: App, kind: CoreKind, leaf: WorkspaceLeaf, type: string, title: string, small: boolean): ItemView | undefined {
   const views = corePlugin(app)?.views;
   try {
     const view = views?.[kind]?.(leaf) as ItemView | undefined;
     if (!view) return undefined;
     view.getViewType = () => type;
     view.getDisplayText = () => title;
+    leanGraph((view as unknown as { renderer?: unknown }).renderer, small);
     releaseGraphOnClose(view);
     return view;
   } catch {
