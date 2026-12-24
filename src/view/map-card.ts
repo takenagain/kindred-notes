@@ -45,8 +45,10 @@ export class SurroundChip {
   constructor(
     parent: HTMLElement,
     private readonly end: () => void,
+    before?: HTMLElement, // the chip goes in front of this element of the parent
   ) {
     this.el = parent.createDiv({ cls: "kindred-chip" });
+    before?.before(this.el);
     this.el.hide();
   }
 

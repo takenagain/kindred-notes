@@ -162,7 +162,7 @@ export class MapView extends ItemView implements HoverParent {
       open: (path, event) => this.plugin.openNote(path, event),
       surroundings: (path) => this.startSurroundings(path),
     });
-    this.chip = new SurroundChip(el, () => this.endSurroundings());
+    this.chip = new SurroundChip(this.controls.left, () => this.endSurroundings(), this.controls.groupsButton);
     this.preview = new Preview(this, this.app.workspace);
   }
 

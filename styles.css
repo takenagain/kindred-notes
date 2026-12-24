@@ -454,17 +454,16 @@ button.kindred-mode-option:focus-visible {
 }
 
 /* The chip that names the notes around a note. */
+/* In the left column, under the mode switch: it takes its own line, so it never covers the search or the icons. */
 .kindred-chip {
-  position: absolute;
-  z-index: 1;
-  top: var(--size-4-2);
-  left: 50%;
   display: flex;
+  flex: none;
+  align-self: flex-start;
   align-items: center;
   gap: var(--size-4-1);
-  max-width: min(360px, calc(100% - 24px));
+  max-width: 100%;
+  margin-bottom: var(--size-4-2);
   padding: var(--size-4-1) var(--size-4-1) var(--size-4-1) var(--size-4-3);
-  transform: translateX(-50%);
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-l);
   background-color: var(--background-primary);
