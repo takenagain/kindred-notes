@@ -89,7 +89,7 @@ export class IndexStore {
   renameOnMap(from: string, to: string): boolean {
     const { map } = this;
     if (!map?.notes.some(([path]) => path === from)) return false;
-    this.map = { ...map, notes: map.notes.filter(([path]) => path !== to).map(([path, ...place]) => [path === from ? to : path, ...place]) };
+    this.map = { ...map, notes: map.notes.filter(([path]) => path !== to).map((note) => (note[0] === from ? [to, note[1], note[2], note[3], note[4]] : note)) };
     return true;
   }
 

@@ -254,6 +254,9 @@ export class Core {
       if (this.guard.isOn) {
         this.own.keep(entry);
         this.keepWithin(KEEP_WORK_MS);
+        // It was made from the text of a moment ago, so it is compared again later.
+        this.lookAt([path]);
+        this.wait(QUIET_MS);
       }
       show(answer(entry));
     } else if (!stored) show([]);
@@ -386,9 +389,10 @@ export class Core {
     this.lookSoon();
   }
 
-  // Before a view needs the index, changes are only written down. After a failure, the next try comes by itself.
+  // Before a view needs the index, or without one, changes are only written down. After a failure, the next try comes by
+  // itself.
   private get mayLook(): boolean {
-    return !this.closed && this.isLoaded && this.again === undefined && this.guard.awake();
+    return !this.closed && this.index.size > 0 && this.again === undefined && this.guard.awake();
   }
 
   private lookSoon(): void {
@@ -415,7 +419,6 @@ export class Core {
     await this.load();
     // The files first: what the computer did needs no work here.
     if (await this.readFiles()) this.changed.emit();
-    if (this.index.size === 0) return;
     const times = new Map(this.edited);
     const done = (path: string): void => {
       if (this.edited.get(path) === times.get(path)) this.edited.delete(path);
@@ -472,6 +475,9 @@ export class Core {
       const near = await this.host.engine.near(vectors, paths.length);
       similar = similarOf(paths, near);
     }
+    // Another note may get the name of a deleted one.
+    const there = new Set(this.host.markdownPaths());
+    similar = similar.filter(({ a, b }) => there.has(a) && there.has(b));
     this.similar = similar;
     await this.store.saveEdges(encodeEdges({ links, similar }));
   }

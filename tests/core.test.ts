@@ -430,6 +430,19 @@ describe("the table of links and similar notes", () => {
     expect(similarOnDisk().some((s) => s.a === "food/Rye.md" || s.b === "food/Rye.md")).toBe(false);
   });
 
+  test("the pairs of a deleted note leave the table, so that another note of that name does not get them", async () => {
+    vault.notes.set("food/Roll.md", "flour and water and salt");
+    const c = core();
+    await c.update();
+    const names = vault.paths();
+    vault.notes.delete("food/Rye.md");
+    c.noteEdited("food/Rye.md");
+    await vi.advanceTimersByTimeAsync(40_000);
+    const pairs = decodeEdges(disk.files.get("x/edges.bin")!.data, names)!.similar;
+    expect(pairs.length).toBeGreaterThan(0);
+    expect(pairs.some(({ a, b }) => a === "food/Rye.md" || b === "food/Rye.md")).toBe(false);
+  });
+
   test("a new map computes the similar notes again, with the new scores", async () => {
     const c = core();
     await c.update();

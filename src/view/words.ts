@@ -13,7 +13,7 @@ export const colourStyle = (colour: number | undefined): string => (colour === u
 const WHY_WAITING = {
   "": "",
   off: "",
-  time: "This device has worked for three minutes within an hour. It goes on later, or your computer does it.",
+  time: "This device has worked for three minutes and pauses for the rest of the hour. Your computer may do it sooner.",
   memory: "Obsidian ended while it worked on notes, so this device leaves them to your computer for a day. To try again now, switch this off and on.",
   many: "That is more than this device works out by itself. Your computer does it.",
 };

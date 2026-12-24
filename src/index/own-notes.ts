@@ -2,7 +2,7 @@
 // lie over those of the files, in memory. Nothing is written into the vault, so sync has nothing to carry and nothing
 // to mix up. What is kept between two starts of the app is in the app's own storage on this device.
 import { folderText } from "../text/prepare";
-import { decodeNotes, DIMENSIONS, encodeNotes, type NoteEntry } from "./format";
+import { decodeNotes, encodeNotes, type NoteEntry } from "./format";
 import type { Guard, Reason } from "./guard";
 import type { NoteSource } from "./indexer";
 import type { NoteIndex } from "./note-index";
@@ -149,11 +149,8 @@ export class OwnNotes {
     const jobs: string[] = [];
     for (const path of paths) {
       if (!guard.awake()) return;
-      const note = this.stuck.has(path) ? undefined : await this.read(path);
-      if (this.stuck.has(path) || (note && !this.settle(note, everywhere))) {
-        this.stuck.add(path);
-        jobs.push(path);
-      } else done(path);
+      if (!this.stuck.has(path) && (await this.compare(path, everywhere))) done(path);
+      if (this.stuck.has(path)) jobs.push(path);
       await this.breathe();
     }
     try {
@@ -161,12 +158,12 @@ export class OwnNotes {
       for (const [i, path] of jobs.entries()) {
         if (!guard.may() || this.stuck.size > MOST_AT_ONCE) return;
         if (this.isFull(path)) continue;
+        onProgress(i, jobs.length);
         const note = await this.read(path);
-        if (note && !this.settle(note, everywhere)) {
-          onProgress(i, jobs.length);
-          if (!(await this.compute(note, everywhere))) return;
-        }
-        this.stuck.delete(path);
+        if (note && !(await this.compute(note, everywhere))) return;
+        // The text decides, and it may be another one by now.
+        if (!(await this.compare(path, everywhere))) continue;
+        this.started.clear();
         done(path);
       }
       for (const name of this.newNames()) {
@@ -207,19 +204,28 @@ export class OwnNotes {
     return this.own.size >= MOST_NOTES && !this.own.has(path);
   }
 
-  private async read(path: string): Promise<PreparedNote | undefined> {
+  // Undefined when there is no such note any more, null when it cannot be read now.
+  private async read(path: string): Promise<PreparedNote | undefined | null> {
     const { vault, store } = this.parts;
-    // An own entry of a note that is gone goes too. An entry of the files stays: nobody is shown a note that does not
-    // exist, and a note that sync moves comes as a new one with the same sections.
-    if (!vault.has(path)) {
-      if (this.own.has(path)) this.drop(path);
-      return undefined;
+    const text = vault.has(path) ? await vault.read(path).catch(() => null) : null;
+    if (vault.has(path)) return text === null ? null : prepareNote(path, text, store.repeated);
+    // The own entry goes with the note. An entry of the files stays: nobody is shown a note that does not exist, and a note
+    // that sync moves comes as a new one with the same sections.
+    if (this.own.has(path)) this.drop(path);
+    return undefined;
+  }
+
+  // Brings the entry up to date with the text if that needs no model. Returns false when the note has to wait: for the
+  // model, or until it can be read.
+  private async compare(path: string, known: KnownVector): Promise<boolean> {
+    const note = await this.read(path);
+    if (note === null) return false;
+    if (!note || this.settle(note, known)) {
+      this.stuck.delete(path);
+      return true;
     }
-    try {
-      return prepareNote(path, await vault.read(path), store.repeated);
-    } catch {
-      return undefined; // deleted a moment ago, or not readable
-    }
+    this.stuck.add(path);
+    return false;
   }
 
   // What the files have for this note. They were read again if the index holds something else than the own entry.
@@ -258,7 +264,7 @@ export class OwnNotes {
     else this.parts.index.delete(path);
   }
 
-  // Brings the entry up to date if that needs no model: the text is one that is known, or all its sections are.
+  // The text is one that is known, or all its sections are.
   private settle(note: PreparedNote, more: KnownVector): boolean {
     const { path } = note;
     const files = this.inFiles(path);
@@ -278,17 +284,13 @@ export class OwnNotes {
     return firstOf(vectorsOf(this.own.get(path)), vectorsOf(this.inFiles(path)), (key) => this.started.get(key), more);
   }
 
-  // Returns false when it had to stop: what was done is used the next time.
+  // Computes the sections that are not known yet. Returns false when it had to stop: what was done is used the next time.
   private async compute(note: PreparedNote, more: KnownVector): Promise<boolean> {
-    const { entry, missing } = withVectors(note, this.known(note.path, more));
-    for (const s of missing) {
+    for (const s of withVectors(note, this.known(note.path, more)).missing) {
       const vector = await this.vectorOf(note.inputs[s]!);
       if (!vector) return false;
-      entry.vectors.set(vector, s * DIMENSIONS);
       this.started.set(sectionKey(note.hashes, s), vector);
     }
-    this.started.clear();
-    if (this.parts.vault.has(note.path)) this.lay(entry);
     return true;
   }
 

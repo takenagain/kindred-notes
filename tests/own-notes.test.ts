@@ -217,6 +217,44 @@ describe("what changes on the device", () => {
     expect(await found(core, "apple pie")).toBe("sport/Swim.md");
   });
 
+  test("an older text that takes long does not win over a newer one from the screen", async () => {
+    const core = await start();
+    model.ms = 5_000;
+    edit(core, "sport/Swim.md", "sourdough starter");
+    await vi.advanceTimersByTimeAsync(32_000);
+    edit(core, "sport/Swim.md", "apple pie");
+    model.ms = 0;
+    await core.related("sport/Swim.md", 1, () => undefined);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await found(core, "apple pie")).toBe("sport/Swim.md");
+  });
+
+  test("a note that cannot be read now is looked at later", async () => {
+    const core = await start();
+    edit(core, "sport/Swim.md", "sourdough starter");
+    vault.onRead = () => {
+      throw new Error("the file is not here yet");
+    };
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(core.waiting).toBe(1);
+    expect(core.status.problem).toBe("");
+    vault.onRead = undefined;
+    await lookAgain(core);
+    expect(core.waiting).toBe(0);
+    expect(await found(core, "sourdough")).toBe("sport/Swim.md");
+  });
+
+  test("a note that is renamed while it is read leaves nothing under its old name", async () => {
+    const core = await start();
+    edit(core, "sport/Swim.md", "rye flour and water");
+    vault.onRead = () => {
+      vault.onRead = undefined;
+      move(core, "sport/Swim.md", "sport/Dive.md");
+    };
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(core.index.get("sport/Swim.md")).toBeUndefined();
+  });
+
   test("a note that is deleted while it is computed does not come back", async () => {
     const core = await start();
     model.ms = 5_000;
@@ -369,6 +407,10 @@ describe("together with the computer", () => {
     await vi.advanceTimersByTimeAsync(MINUTE);
     expect(model.texts).toEqual([]);
     expect(core.index.size).toBe(0);
+    disk.reads = [];
+    const looks = vi.spyOn(disk, "stat");
+    await lookAgain(core);
+    expect(looks.mock.calls.length).toBeLessThan(100); // the files are looked for once in that minute, not again and again
     // The index comes with the next sync.
     const before = vault.notes.get("food/Yeast.md")!;
     vault.notes.delete("food/Yeast.md");
@@ -387,9 +429,11 @@ describe("between two starts of the app", () => {
     write("sport/Swim.md", "sourdough starter");
     write("food/Yeast.md", "yeast and flour");
     vault.times.set("food/Yeast.md", 1); // not in the index, whatever its date
-    vault.reads = 0;
+    const read = new Set<string>();
+    vault.onRead = (path) => read.add(path);
     const core = await start();
-    expect(vault.reads).toBe(4); // each of the two once for the comparison and once for the model
+    vault.onRead = undefined;
+    expect([...read].sort()).toEqual(["food/Yeast.md", "sport/Swim.md"]);
     expect(await found(core, "sourdough")).toBe("sport/Swim.md");
     expect(await found(core, "yeast")).toBe("food/Yeast.md");
     core.close();

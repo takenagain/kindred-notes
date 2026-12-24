@@ -62,7 +62,7 @@ export class KindredSettingTab extends PluginSettingTab {
         .setName("Work out changed notes on this device")
         .setDesc(
           "Notes that change here are found by their new text about half a minute later, also when your computer has not seen them yet. " +
-            "It works only while Obsidian is in front, for three minutes within an hour at most, and stops for a day when Obsidian ends during the work. It writes nothing into your vault.",
+            "It works only while Obsidian is in front, pauses after three minutes of work, and stops for a day when Obsidian ends during the work. It writes nothing into your vault.",
         )
         .addToggle((toggle) =>
           toggle.setValue(plugin.worksOut()).onChange((value) => {
