@@ -55,18 +55,19 @@ export class Indexer {
     });
   }
 
-  // After changes: paths of new, edited and deleted notes, and pairs of old and new paths.
-  apply(changed: Iterable<string>, renamed: Iterable<[from: string, to: string]> = []): Promise<void> {
+  // The new name counts at once. The files follow with the next task; "apply" compares the text, because the title is part of it.
+  rename(from: string, to: string): void {
+    if (!this.parts.index.get(from)) return;
+    this.dirty.add(shardOf(from)).add(shardOf(to));
+    this.parts.index.rename(from, to);
+  }
+
+  // After changes: paths of new, edited, renamed and deleted notes.
+  apply(changed: Iterable<string>): Promise<void> {
     return this.enqueue(async () => {
       const { index, vault } = this.parts;
-      const paths = new Set(changed);
-      for (const [from, to] of renamed) {
-        if (index.get(from)) this.dirty.add(shardOf(from)).add(shardOf(to));
-        index.rename(from, to);
-        paths.add(to);
-      }
       try {
-        for (const path of paths) {
+        for (const path of new Set(changed)) {
           const text = vault.has(path) ? await this.read(path) : undefined;
           if (text !== undefined) await this.put(prepareNote(path, text, this.parts.store.repeated), vectorsOf(index.get(path)));
           else if (!vault.has(path)) this.remove(path);

@@ -53,6 +53,7 @@ class Signal {
 
 const QUIET_MS = 30_000; // an edited note is computed when it has been left alone for this long
 const AGAIN_MS = 5 * 60_000; // after a failure
+const TELL_MS = 500; // after a note was renamed or deleted, so that many at once redraw the views once
 const SHOW_EVERY_MS = 5_000; // during the first run, the views get the notes that are done so far
 
 interface Drawn {
@@ -84,7 +85,7 @@ export class Core {
   private readonly maps: MapMaker;
   private readonly fresh: FreshNote;
   private readonly edited = new Map<string, number>(); // path and time of the last edit
-  private renamed: [from: string, to: string][] = [];
+  private telling: ReturnType<typeof setTimeout> | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private again: ReturnType<typeof setTimeout> | undefined;
   private loading: Promise<void> | undefined;
@@ -94,6 +95,7 @@ export class Core {
   private edgeCache: { file: ArrayBuffer | undefined; names: string[]; edges: GraphEdges } | undefined;
   // The similar pairs of the table, as the table holds them: undefined until read, null when there is no usable table.
   private similar: GraphEdges["similar"] | null | undefined;
+  private mapRenamed = false; // the map in memory has names that the file does not have yet
   private closed = false;
 
   constructor(private readonly host: Host) {
@@ -170,16 +172,21 @@ export class Core {
     if (this.closed || !this.host.keepsIndex()) return;
     this.edited.set(path, Date.now());
     this.wait(QUIET_MS);
+    if (!this.host.vault.has(path)) this.tellSoon();
   }
 
+  // The new name counts at once: in the entry, on the map, and in the pairs, which are kept between maps. The files are
+  // written by the next task, which also compares the text.
   noteRenamed(from: string, to: string): void {
     if (this.closed || !this.host.keepsIndex()) return;
-    this.renamed.push([from, to]);
-    // The pairs are kept between maps, so the name moves in them now; the table is written by the next task.
+    this.indexer.rename(from, to);
+    if (this.store.renameOnMap(from, to)) this.mapRenamed = true;
     const kept = this.keptSimilar([from]);
     if (kept) this.similar = renameSimilar(kept, from, to);
-    if (this.edited.delete(from)) this.edited.set(to, Date.now());
+    this.edited.delete(from);
+    this.edited.set(to, Date.now());
     this.wait(QUIET_MS);
+    this.tellSoon();
   }
 
   // Related notes, nearest first. "show" gets the stored answer at once, and a second one if the note was edited since.
@@ -239,6 +246,7 @@ export class Core {
     this.closed = true;
     clearTimeout(this.timer);
     clearTimeout(this.again);
+    clearTimeout(this.telling);
     this.changed.close();
     this.progress.close();
   }
@@ -262,16 +270,21 @@ export class Core {
     }, ms);
   }
 
+  private tellSoon(): void {
+    this.telling ??= setTimeout(() => {
+      this.telling = undefined;
+      this.changed.emit();
+    }, TELL_MS);
+  }
+
   private async takeEdits(): Promise<void> {
     const now = Date.now();
     const quiet = [...this.edited].filter(([, time]) => now - time >= QUIET_MS).map(([path]) => path);
-    const renamed = this.renamed;
-    this.renamed = [];
     quiet.forEach((path) => this.edited.delete(path));
     if (this.edited.size > 0) this.wait(QUIET_MS - (now - Math.min(...this.edited.values())));
-    if (quiet.length === 0 && renamed.length === 0) return;
+    if (quiet.length === 0) return;
     await this.work(async () => {
-      await this.indexer.apply(quiet, renamed);
+      await this.indexer.apply(quiet);
       await this.writeEdges(await this.makeMapIfOld());
     });
   }
@@ -281,13 +294,18 @@ export class Core {
     this.say({ work: "map", done: 0, total: 0 });
     await this.host.linksReady();
     await this.maps.build();
+    this.mapRenamed = false;
   }
 
   // Returns true when the map was made.
   private async makeMapIfOld(): Promise<boolean> {
-    if (!this.maps.isOld()) return false;
-    await this.makeMap();
-    return true;
+    if (this.maps.isOld()) {
+      await this.makeMap();
+      return true;
+    }
+    if (this.mapRenamed) await this.store.saveMap(this.store.map!);
+    this.mapRenamed = false;
+    return false;
   }
 
   // Only the computer that keeps the index writes the table, and only when its bytes change. The similar notes are

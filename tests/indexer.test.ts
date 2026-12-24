@@ -157,12 +157,31 @@ describe("while Obsidian runs", () => {
     model.texts = [];
     vault.notes.set("old/Shoes.md", vault.notes.get("run/Shoes.md")!);
     vault.notes.delete("run/Shoes.md");
-    await indexer.apply([], [["run/Shoes.md", "old/Shoes.md"]]);
+    indexer.rename("run/Shoes.md", "old/Shoes.md");
+    expect(index.get("run/Shoes.md")).toBeUndefined();
+    expect(index.get("old/Shoes.md")!.lines).toHaveLength(1); // at once, before the text is compared
+    await indexer.apply(["old/Shoes.md"]);
     expect(model.texts).toEqual(["old"]);
     expect(index.get("old/Shoes.md")).toBeDefined();
     const reader = (await start()).index;
     expect(reader.get("run/Shoes.md")).toBeUndefined();
     expect(reader.get("old/Shoes.md")).toBeDefined();
+  });
+
+  test("a note that is renamed during a scan is there once afterwards, under its new name", async () => {
+    const { index, indexer } = await start();
+    await indexer.scan();
+    model.texts = [];
+    vault.onRead = (path) => {
+      if (path !== "run/run.md" || !vault.notes.has("run/Shoes.md")) return;
+      vault.notes.set("old/Shoes.md", vault.notes.get("run/Shoes.md")!);
+      vault.notes.delete("run/Shoes.md");
+      indexer.rename("run/Shoes.md", "old/Shoes.md");
+    };
+    await indexer.scan();
+    await indexer.apply(["old/Shoes.md"]);
+    for (const found of [index, (await start()).index]) expect([...found.all()].map((n) => n.path).filter((p) => p.endsWith("Shoes.md"))).toEqual(["old/Shoes.md"]);
+    expect(model.texts).toEqual(["old"]);
   });
 
   test("a note that cannot be read right now stays as it was", async () => {

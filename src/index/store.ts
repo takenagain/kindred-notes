@@ -80,6 +80,14 @@ export class IndexStore {
     await this.write(MAP, new TextEncoder().encode(JSON.stringify(map)).buffer as ArrayBuffer);
   }
 
+  // The note keeps its place on the map. In memory only: saveMap writes it. Returns whether the note is on the map.
+  renameOnMap(from: string, to: string): boolean {
+    const { map } = this;
+    if (!map?.notes.some(([path]) => path === from)) return false;
+    this.map = { ...map, notes: map.notes.filter(([path]) => path !== to).map(([path, ...place]) => [path === from ? to : path, ...place]) };
+    return true;
+  }
+
   // Writes the table only when its bytes differ from what is on disk, so that sync uploads nothing new.
   async saveEdges(data: ArrayBuffer): Promise<void> {
     if (this.edgeFile && same(this.edgeFile, data)) return;

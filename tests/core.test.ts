@@ -132,6 +132,47 @@ describe("on the computer that keeps the index", () => {
     expect(model.texts).toEqual(["Race. a long run with new shoes"]);
   });
 
+  test("a new name counts at once, and the files follow", async () => {
+    const c = core();
+    await c.update();
+    const place = c.map()!.notes.find((n) => n.path === "sport/Run.md")!;
+    vault.notes.set("sport/Race.md", vault.notes.get("sport/Run.md")!);
+    vault.notes.delete("sport/Run.md");
+    const changed = vi.fn();
+    c.changed.on(changed);
+    c.noteRenamed("sport/Run.md", "sport/Race.md");
+    expect((await c.search("long run shoes", 1))[0]!.path).toBe("sport/Race.md");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(changed).toHaveBeenCalledTimes(1); // the views are told without the wait for the text
+    expect(c.map()!.notes).toContainEqual({ ...place, path: "sport/Race.md" }); // its dot does not move
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(maps).toBe(1);
+    const reader = core({ keepsIndex: false });
+    await reader.load();
+    expect(reader.index.get("sport/Race.md")).toBeDefined();
+    expect(reader.index.get("sport/Run.md")).toBeUndefined();
+    expect(reader.map()!.notes).toContainEqual({ ...place, path: "sport/Race.md" });
+    // Written once: the next task has nothing to say about the map.
+    disk.writes = [];
+    c.noteEdited("sport/Race.md");
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(disk.writes).toEqual([]);
+  });
+
+  test("a deleted note leaves the views at once, and many deletes tell them once", async () => {
+    const c = core();
+    await c.update();
+    const changed = vi.fn();
+    c.changed.on(changed);
+    for (const path of ["sport/Run.md", "food/Rye.md"]) {
+      vault.notes.delete(path);
+      c.noteEdited(path);
+    }
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(c.map()!.notes.map((n) => n.path)).toEqual(["food/Bread.md"]);
+  });
+
   test("a failure is reported, and the next attempt works", async () => {
     const c = core();
     model.error = "the model file is missing";
