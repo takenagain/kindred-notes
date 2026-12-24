@@ -144,6 +144,18 @@ describe("on a device that only reads", () => {
     expect(disk.writes).toEqual([]);
   });
 
+  test("a note that was deleted or left out there is gone at once", async () => {
+    await core().update();
+    const reader = core({ keepsIndex: false });
+    vault.notes.delete("food/Rye.md");
+    const seen: string[] = [];
+    await reader.related("food/Bread.md", 5, (hits) => seen.push(...hits.map((h) => h.path)));
+    seen.push(...(await reader.search("rye flour", 5)).map((h) => h.path));
+    seen.push(...reader.map()!.notes.map((n) => n.path));
+    expect(seen).toContain("sport/Run.md");
+    expect(seen).not.toContain("food/Rye.md");
+  });
+
   test("a note that was edited there: first the stored answer, then the right one", async () => {
     await core().update();
     const reader = core({ keepsIndex: false });

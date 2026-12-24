@@ -24,7 +24,7 @@ const SHORT_REST = 80;
 
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---[^\S\n]*(?:\r?\n|$)/;
 // Blocks between "%% name:start %%" and "%% name:end %%": lists of links that a script keeps up to date.
-const GENERATED = /%%\s*([\w-]+):start\b[\s\S]*?%%[\s\S]*?%%\s*\1:end\b[\s\S]*?%%/g;
+const GENERATED = /%%\s*([\w-]+):start\b(?:(?!%%)[\s\S])*%%[\s\S]*?%%\s*\1:end\b(?:(?!%%)[\s\S])*%%/g;
 const COMMENT = /%%[\s\S]*?%%/g;
 const QUERY = /^(`{3,}|~{3,})[^\S\n]*(?:dataview|dataviewjs|tasks|query|base|button)\b[\s\S]*?^\1/gm;
 const DRAWING_TEXT = /^#+ Text Elements[^\S\n]*\n([\s\S]*?)(?=^#+ (?:Embedded Files|Element Links|Drawing)\b|^%%|(?![\s\S]))/m;
@@ -52,7 +52,7 @@ function clean(line: string): string {
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/<(https?:\/\/[^>\s]+)>/g, " $1 ")
     .replace(/<[^>\n]{1,300}>/g, " ")
-    .replace(/data:\S+/g, " ")
+    .replace(/\bdata:[\w/+.-]+[;,]\S+/g, " ")
     .replace(/https?:\/\/\S+/g, wordsOfAddress)
     .replace(/\S{60,}/g, " ")
     .replace(/^\s*(?:>\s*)*(?:[-*+]\s+(?:\[.\]\s*)?|\d+[.)]\s+)?/, "")

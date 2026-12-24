@@ -92,10 +92,7 @@ export class RelatedView extends ItemView implements HoverParent {
 
     this.graph = new SmallGraph(el, {
       open: (path, event) => this.plugin.openNote(path, event),
-      point: (path) => {
-        this.list.mark(path);
-        if (path) this.list.reveal(path);
-      },
+      point: (path) => this.list.mark(path), // without scrolling to its row: that would move the graph away
     });
     this.groups = el.createDiv({ cls: "kindred-groups" });
     this.message = el.createDiv({ cls: "kindred-message" });

@@ -40,10 +40,6 @@ export class NoteList {
     for (const [other, row] of this.rows) row.toggleClass("is-marked", other === path);
   }
 
-  reveal(path: string): void {
-    this.rows.get(path)?.scrollIntoView({ block: "nearest" });
-  }
-
   focusFirst(): void {
     this.rows.values().next().value?.focus();
   }

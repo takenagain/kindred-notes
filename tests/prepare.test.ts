@@ -25,6 +25,16 @@ describe("reading lines", () => {
     expect(text(drawing.replace(/\n/g, "\r\n"))).toEqual(["Box one"]);
   });
 
+  test("pictures written into the text go, words that look a little like them stay", () => {
+    expect(text("before url(data:image/svg+xml;utf8,%3Csvg) metadata:value data:next")).toEqual(["before url( metadata:value data:next"]);
+  });
+
+  test("a note full of blocks that never end is read at once", () => {
+    const start = performance.now();
+    readLines("%% list:start %% text\n".repeat(600));
+    expect(performance.now() - start).toBeLessThan(300);
+  });
+
   test("a link to a heading keeps note and heading, without the folder", () => {
     expect(text("see [[a/b/Bread#Second rise]]")).toEqual(["see Bread Second rise"]);
   });

@@ -68,7 +68,7 @@ export class Core {
     const { index } = this;
     this.store = new IndexStore(files, folder, index);
     this.indexer = new Indexer({ index, store: this.store, model: engine, vault, pause });
-    this.maps = new MapMaker({ index, store: this.store, vault, engine, pause, includes: (path) => host.onMap(path) });
+    this.maps = new MapMaker({ index, store: this.store, vault, engine, pause, includes: (path) => host.onMap(path) && vault.has(path) });
     this.fresh = new FreshNote({ index, store: this.store, model: engine, vault });
     this.changed.on(() => (this.drawn = undefined));
     let shown = 0;
@@ -125,8 +125,9 @@ export class Core {
   }
 
   // Related notes, nearest first. "show" gets the stored answer at once, and a second one if the note was edited since.
-  async related(path: string, limit: number, show: (hits: Hit[]) => void, accept?: (path: string) => boolean): Promise<void> {
+  async related(path: string, limit: number, show: (hits: Hit[]) => void, accepted?: (path: string) => boolean): Promise<void> {
     await this.load();
+    const accept = this.present(accepted);
     const answer = (entry: NoteEntry): Hit[] =>
       entry.lines.length > 0 ? this.index.relatedTo(entry, limit, accept) : this.index.relatedToAll(this.host.linksFrom(path), path, limit, accept);
     const stored = this.index.get(path);
@@ -136,10 +137,15 @@ export class Core {
     else if (!stored) show([]);
   }
 
-  async search(text: string, limit: number, accept?: (path: string) => boolean): Promise<Hit[]> {
+  async search(text: string, limit: number, accepted?: (path: string) => boolean): Promise<Hit[]> {
     await this.load();
     const question = text.trim();
-    return question ? this.index.search(await this.host.engine.question(question), question, limit, accept) : [];
+    return question ? this.index.search(await this.host.engine.question(question), question, limit, this.present(accepted)) : [];
+  }
+
+  // On a device that only reads, the index may still list notes that were deleted or left out since.
+  private present(accepted: (path: string) => boolean = () => true): (path: string) => boolean {
+    return (path) => this.host.vault.has(path) && accepted(path);
   }
 
   // The text that a hit is about. Undefined for a note without text, or one that is gone.

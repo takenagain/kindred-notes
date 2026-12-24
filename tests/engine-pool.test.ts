@@ -72,6 +72,21 @@ describe("the pool", () => {
     expect(FakeWorker.all[0]!.seen.map((m) => m.type)).toEqual(["load", "question", "embed"]);
   });
 
+  test("a worker that cannot start is an error, not silence", async () => {
+    const e = new Engine({
+      createWorker: () => {
+        throw new Error("Workers are blocked.");
+      },
+      loadModel: async () => new ArrayBuffer(8),
+      maxWorkers: 2,
+      idleMs: 1000,
+      graphics: false,
+    });
+    const answers = Promise.allSettled([e.embed(["a"]), e.question("b")]);
+    await vi.advanceTimersByTimeAsync(100);
+    for (const answer of await answers) expect(answer).toMatchObject({ status: "rejected", reason: { message: "Workers are blocked." } });
+  });
+
   test("uses more workers for a long queue, up to the limit", async () => {
     const e = engine(3);
     const all = Promise.all(Array.from({ length: 20 }, () => e.embed(["x"])));
