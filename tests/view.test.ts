@@ -14,7 +14,7 @@ describe("the small graph", () => {
   const distance = (p: { x: number; y: number }) => Math.hypot((p.x - centre.x) / box.width, (p.y - centre.y) / box.height);
 
   test("the more similar a note, the nearer it is to the middle", () => {
-    expect(distance(spots[0]!)).toBeLessThan(distance(spots[7]!));
+    expect(distance(spots[0])).toBeLessThan(distance(spots[7]));
   });
 
   test("everything stays inside, nothing overlaps", () => {
@@ -163,19 +163,19 @@ describe("names on the map", () => {
   test("names that must be shown move out of the way", () => {
     const shown = chooseNames([name("a", 100, 100, true), name("b", 110, 104, true)], box);
     expect(shown.map((n) => n.text)).toEqual(["a", "b"]);
-    expect(Math.abs(shown[0]!.y - shown[1]!.y)).toBeGreaterThanOrEqual(14);
+    expect(Math.abs(shown[0].y - shown[1].y)).toBeGreaterThanOrEqual(14);
   });
 
   test("no name is cut off at the edge, whether it must be shown or not", () => {
     const [shown] = chooseNames([name("edge", 5, 100)], box);
-    expect(shown!.x).toBeGreaterThanOrEqual(30);
+    expect(shown.x).toBeGreaterThanOrEqual(30);
     expect(chooseNames([name("outside", -5, 100)], box)).toEqual([]);
   });
 
   test("names stay inside the picture, and those far outside are not drawn", () => {
     const shown = chooseNames([name("edge", 5, 100, true), name("outside", 900, 100, true)], box);
     expect(shown.map((n) => n.text)).toEqual(["edge"]);
-    expect(shown[0]!.x).toBeGreaterThanOrEqual(30);
+    expect(shown[0].x).toBeGreaterThanOrEqual(30);
   });
 });
 

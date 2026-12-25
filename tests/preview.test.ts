@@ -54,7 +54,7 @@ class Popover {
 function page() {
   const calls: { hoverParent: HoverParent; linktext: string }[] = [];
   const workspace = { trigger: (_name: string, data: (typeof calls)[number]) => calls.push(data) } as unknown as Workspace;
-  return { calls, preview: new Preview(workspace), event: {} as MouseEvent, popover: (call: number) => new Popover(calls[call]!.hoverParent) };
+  return { calls, preview: new Preview(workspace), event: {} as MouseEvent, popover: (call: number) => new Popover(calls[call].hoverParent) };
 }
 
 describe("a page preview on the Topics page goes when the mouse goes", () => {

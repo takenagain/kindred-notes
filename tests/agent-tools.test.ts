@@ -170,7 +170,7 @@ describe("connecting", () => {
     const { body } = await call("tools/list");
     const [first, data, ...rest] = body.split("\n");
     expect([first, ...rest]).toEqual(["event: message", "", ""]);
-    expect(JSON.parse(data!.slice(6)).result.tools).toHaveLength(3);
+    expect(JSON.parse(data.slice(6)).result.tools).toHaveLength(3);
   });
 
   test("connecting twice adds the tools once", async () => {

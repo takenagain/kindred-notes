@@ -31,9 +31,9 @@ export function dotAt(scene: Scene, camera: Camera, x: number, y: number, reach:
   for (const node of view.dots) {
     if (!isDrawn(view, scene.focus, node)) continue;
     if (scene.lit && !scene.lit[node]) continue;
-    const p = camera.toScreen(view.x[node]!, view.y[node]!);
+    const p = camera.toScreen(view.x[node], view.y[node]);
     const d = Math.hypot(p.x - x, p.y - y);
-    const size = dotRadius(camera.zoom, graph.size[node]!, scene.options.dots) + (Platform.isMobile ? 8 : 3);
+    const size = dotRadius(camera.zoom, graph.size[node], scene.options.dots) + (Platform.isMobile ? 8 : 3);
     if (d < Math.max(reach, size) && d < distance) {
       best = node;
       distance = d;
@@ -45,7 +45,7 @@ export function dotAt(scene: Scene, camera: Camera, x: number, y: number, reach:
 export function pointerGestures(page: PointerPage): Gestures {
   const { camera, touch } = page;
   let wheelAt = 0;
-  const pathOf = (node: number): string => page.scene()!.graph.path[node]!;
+  const pathOf = (node: number): string => page.scene()!.graph.path[node];
   return {
     hit: (x, y, reach) => {
       const scene = page.scene();

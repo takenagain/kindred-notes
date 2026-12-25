@@ -13,7 +13,7 @@ const NEIGHBOURS = 12; // titles shown for the neighbours of the hovered note
 
 export function maskOf(count: number, nodes: ArrayLike<number>): Uint8Array {
   const mask = new Uint8Array(count);
-  for (let i = 0; i < nodes.length; i++) mask[nodes[i]!] = 1;
+  for (let i = 0; i < nodes.length; i++) mask[nodes[i]] = 1;
   return mask;
 }
 
@@ -39,13 +39,13 @@ export function surroundMask(graph: Graph, view: View, node: number, options: Pi
 // Titles for the hovered note: the notes it links to, the notes that link to it and the similar ones, nearest first,
 // the kinds taking turns.
 export function neighbourTitles(graph: Graph, view: View, node: number): number[] {
-  const [x, y] = [view.x[node]!, view.y[node]!];
+  const [x, y] = [view.x[node], view.y[node]];
   const lists = (["out", "in", "similar"] as Kind[]).map((kind) =>
-    Array.from(neighbours(graph, view, node, kind)).sort((a, b) => Math.hypot(view.x[a]! - x, view.y[a]! - y) - Math.hypot(view.x[b]! - x, view.y[b]! - y)),
+    Array.from(neighbours(graph, view, node, kind)).sort((a, b) => Math.hypot(view.x[a] - x, view.y[a] - y) - Math.hypot(view.x[b] - x, view.y[b] - y)),
   );
   const out: number[] = [];
   for (let i = 0; out.length < NEIGHBOURS && lists.some((list) => i < list.length); i++) {
-    for (const list of lists) if (i < list.length && out.length < NEIGHBOURS) out.push(list[i]!);
+    for (const list of lists) if (i < list.length && out.length < NEIGHBOURS) out.push(list[i]);
   }
   return out;
 }
@@ -56,10 +56,10 @@ export function areaOf(view: View, nodes: ArrayLike<number>, skip = 0): Area {
   const range = (values: number[]): [number, number] => {
     values.sort((a, b) => a - b);
     const cut = Math.floor(values.length * skip);
-    return [values[cut]!, values[values.length - 1 - cut]!];
+    return [values[cut], values[values.length - 1 - cut]];
   };
-  const [left, right] = range(Array.from(nodes, (n) => view.x[n]!));
-  const [top, bottom] = range(Array.from(nodes, (n) => view.y[n]!));
+  const [left, right] = range(Array.from(nodes, (n) => view.x[n]));
+  const [top, bottom] = range(Array.from(nodes, (n) => view.y[n]));
   return { left: left - 200, right: right + 200, top: top - 200, bottom: bottom + 200 };
 }
 

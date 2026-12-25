@@ -87,7 +87,7 @@ export class MapSearch {
       const found = await this.host.search(question, (path) => this.host.shown(path));
       if (request !== this.request) return;
       // Only the hits that are nearly as close as the best one.
-      this.hits = found.filter((h) => h.score >= found[0]!.score * 0.8).map((h) => h.path);
+      this.hits = found.filter((h) => h.score >= found[0].score * 0.8).map((h) => h.path);
       const shown = this.host.light(this.hits);
       this.controls.count.setText(plural(shown, "note", "notes"));
       this.host.bringIntoView(this.hits);

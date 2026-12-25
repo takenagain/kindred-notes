@@ -48,11 +48,11 @@ const options = (change: Partial<GraphOptions> = {}): GraphOptions => ({ ...GRAP
 
 const graph = buildGraph(data);
 const id = (path: string): number => nodeOf(graph, path)!;
-const names = (ids: ArrayLike<number>): string[] => Array.from(ids, (i) => graph.path[i]!).sort();
+const names = (ids: ArrayLike<number>): string[] => Array.from(ids, (i) => graph.path[i]).sort();
 
 // The lines of a view as "a-b" with the path names, sorted.
 function linesOf(view: ReturnType<typeof viewOf>): string[] {
-  return Array.from(view.lineA, (a, i) => `${graph.path[a]}-${graph.path[view.lineB[i]!]}`).sort();
+  return Array.from(view.lineA, (a, i) => `${graph.path[a]}-${graph.path[view.lineB[i]]}`).sort();
 }
 
 describe("the graph of topics", () => {
@@ -66,7 +66,7 @@ describe("the graph of topics", () => {
 
   test("link lines say which way the link goes", () => {
     const view = viewOf(graph, options());
-    const flags = new Map(Array.from(view.lineA, (a, i) => [`${graph.path[a]}-${graph.path[view.lineB[i]!]}`, view.lineFlags[i]]));
+    const flags = new Map(Array.from(view.lineA, (a, i) => [`${graph.path[a]}-${graph.path[view.lineB[i]]}`, view.lineFlags[i]]));
     expect(flags.get("food/A.md-food/B.md")).toBe(1); // A links to B
     expect(flags.get("food/A.md-food/C.md")).toBe(2); // C links to A: the second note links to the first
   });
@@ -164,7 +164,7 @@ describe("the graph of topics", () => {
   });
 
   test("a dot is one to two times as large, growing with its links", () => {
-    const size = (path: string): number => graph.size[id(path)]!;
+    const size = (path: string): number => graph.size[id(path)];
     expect(size("food/Z.md")).toBe(1); // no links
     expect(size("food/A.md")).toBeCloseTo(1 + 4 / 24); // four linked notes
     expect(size("food/B.md")).toBeGreaterThan(1);
@@ -190,7 +190,7 @@ describe("the graph of topics, large", () => {
       ...Array.from({ length: 40 }, (_, t) => ({ name: `Topic ${t}`, parent: -1, colour: t % 8, x: 0, y: 0, size: 85 })),
       ...Array.from({ length: 120 }, (_, k) => ({ name: `Part ${k}`, parent: k % 40, colour: 0, x: 0, y: 0, size: 28 })),
     ];
-    const pick = (): string => notes[Math.floor(random() * notes.length)]!.path;
+    const pick = (): string => notes[Math.floor(random() * notes.length)].path;
     const links = Array.from({ length: 24000 }, () => ({ from: pick(), to: random() < 0.02 ? `folder ${Math.floor(random() * 150)}.md` : pick(), count: 1 }));
     const similar = Array.from({ length: 20000 }, () => ({ a: pick(), b: pick(), score: random() }));
     return { map: { groups: bigGroups, notes }, edges: { links, similar }, fact: (path) => ({ title: titleOf(path), tags: [] }) };
@@ -226,7 +226,7 @@ describe("empty notes", () => {
     const links = [...edges.links, ...targets.map(([from, to]) => ({ from, to, count: 1 }))];
     return buildGraph({ ...data, edges: { ...edges, links }, empty: (path) => path === "food/Z.md" });
   };
-  const shownNames = (g: Graph, view: View): string[] => Array.from(view.dots, (i) => g.path[i]!).sort();
+  const shownNames = (g: Graph, view: View): string[] => Array.from(view.dots, (i) => g.path[i]).sort();
 
   test("an empty note is not a note of the map, the others are", () => {
     const g = withLinks([["food/A.md", "food/Z.md"], ["sport/D.md", "food/Z.md"]]);

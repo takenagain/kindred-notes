@@ -160,5 +160,7 @@ npm run build      # main.js
 npm run kernel     # after a change of native/kernel.c, needs zig
 ```
 
+Two TypeScript versions are installed on purpose: version 7 does the type check (`tsc`), version 6 serves ESLint, whose TypeScript parser cannot use 7 yet. The `overrides` in `package.json` let the lint plugins run on ESLint 10 and keep an old `minimatch` with security notices out; drop them when `eslint-plugin-obsidianmd` no longer needs them.
+
 The design is described in `docs/superpowers/specs/`. The code is under the MIT licence, the model under the Apache
 License 2.0 (see `model/`).

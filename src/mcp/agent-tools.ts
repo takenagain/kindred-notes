@@ -111,7 +111,7 @@ export class AgentTools {
     if (!fits(host)) return false;
     const { mcpServer } = host;
     const own = Object.getOwnPropertyDescriptor(mcpServer, "handleMcp"); // usually none: it comes from the class
-    const original = mcpServer.handleMcp.bind(mcpServer) as Handler;
+    const original: Handler = mcpServer.handleMcp.bind(mcpServer);
     this.added = mcpServer.handleMcp = async (req, res) => {
       const call = req.body;
       const name = call?.params?.name;

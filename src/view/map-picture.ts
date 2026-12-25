@@ -61,7 +61,7 @@ export class MapPicture {
     c.clearRect(0, 0, camera.width, camera.height);
     if (!style) return;
 
-    const radiusOf = (node: number): number => dotRadius(camera.zoom, scene.graph.size[node]!, scene.options.dots);
+    const radiusOf = (node: number): number => dotRadius(camera.zoom, scene.graph.size[node], scene.options.dots);
     const dots = this.placed(camera, scene, radiusOf);
     drawLines(c, camera, { view: scene.view, options: scene.options, hover: scene.hover, lit: scene.lit, focus: scene.focus, radius: radiusOf }, style);
 
@@ -80,7 +80,7 @@ export class MapPicture {
     const out: { node: number; x: number; y: number; r: number }[] = [];
     for (const node of view.dots) {
       if (scene.focus && !scene.focus[node]) continue;
-      const p = camera.toScreen(view.x[node]!, view.y[node]!);
+      const p = camera.toScreen(view.x[node], view.y[node]);
       if (p.x < -20 || p.y < -20 || p.x > camera.width + 20 || p.y > camera.height + 20) continue;
       out.push({ node, x: p.x, y: p.y, r: radiusOf(node) });
     }
@@ -141,7 +141,7 @@ export class MapPicture {
 
   private ring(camera: Camera, scene: Scene, node: number, radius: number, colour: string, width: number): void {
     const { context: c } = this;
-    const x = camera.toScreen(scene.view.x[node]!, scene.view.y[node]!);
+    const x = camera.toScreen(scene.view.x[node], scene.view.y[node]);
     c.strokeStyle = colour;
     c.lineWidth = width;
     c.beginPath();
@@ -158,8 +158,8 @@ export class MapPicture {
       names.push({ text, x, y, width: this.widthOf(text, font), height: size, must, font, colour });
     };
     const title = (node: number, strong: boolean): void => {
-      const { x, y } = camera.toScreen(scene.view.x[node]!, scene.view.y[node]!);
-      add(shorten(scene.graph.notes[node]!.title, LONGEST_TITLE), x, y + radiusOf(node) + 10, 12, strong ? 600 : 400, style.text, strong);
+      const { x, y } = camera.toScreen(scene.view.x[node], scene.view.y[node]);
+      add(shorten(scene.graph.notes[node].title, LONGEST_TITLE), x, y + radiusOf(node) + 10, 12, strong ? 600 : 400, style.text, strong);
     };
 
     // The names of groups with a dot on the screen, unless a search or a legend entry is shown: then only the groups of the entry.

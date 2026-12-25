@@ -102,7 +102,7 @@ export class FakeModel {
     const out = new Int8Array(texts.length * DIMENSIONS);
     texts.forEach((text, i) => {
       const v = new Float32Array(DIMENSIONS);
-      for (const w of words(text)) v[wordHash(w) % DIMENSIONS]! += 1;
+      for (const w of words(text)) v[wordHash(w) % DIMENSIONS] += 1;
       const length = Math.hypot(...v) || 1;
       v.forEach((x, k) => (out[i * DIMENSIONS + k] = Math.round((x / length) * 127)));
     });

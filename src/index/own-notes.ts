@@ -287,7 +287,7 @@ export class OwnNotes {
   // Computes the sections that are not known yet. Returns false when it had to stop: what was done is used the next time.
   private async compute(note: PreparedNote, more: KnownVector): Promise<boolean> {
     for (const s of withVectors(note, this.known(note.path, more)).missing) {
-      const vector = await this.vectorOf(note.inputs[s]!);
+      const vector = await this.vectorOf(note.inputs[s]);
       if (!vector) return false;
       this.started.set(sectionKey(note.hashes, s), vector);
     }

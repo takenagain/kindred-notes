@@ -10,7 +10,7 @@ const REMOVED = /[^\P{C}\t\n\r]|\ufffd/gu;
 
 function normalise(text: string): string {
   let out = text.replace(REMOVED, "").replace(/\p{White_Space}/gu, " ").replace(CJK, " $& ");
-  // eslint-disable-next-line no-control-regex
+  // eslint-disable-next-line no-control-regex -- the pattern means every ASCII character, control characters too
   if (/^[\x00-\x7f]*$/.test(out)) return out.toLowerCase();
   out = out.normalize("NFD").replace(/\p{Mn}/gu, "");
   // Letter by letter: JavaScript would turn a capital sigma at the end of a word into the final form.
@@ -31,7 +31,7 @@ export class Tokenizer {
 
   static fromModelFile(file: ArrayBuffer): Tokenizer {
     const header = readModelHeader(file);
-    const [offset, size] = header.parts.vocabulary!;
+    const [offset, size] = header.parts.vocabulary;
     const words = new TextDecoder().decode(new Uint8Array(file, offset, size)).split("\n");
     if (words[words.length - 1] === "") words.pop();
     return new Tokenizer(new Map(words.map((word, i) => [word, i])), header.maxTokens);

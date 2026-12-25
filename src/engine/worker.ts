@@ -23,7 +23,7 @@ async function startGraphics(file: ArrayBuffer): Promise<boolean> {
     if (!made) return false;
     const text = "A short text to check whether the graphics chip and the processor agree.";
     const [a, b] = [await made.embed([text]), toBytes(encoder!.embed(text))];
-    if (a.every((x, i) => Math.abs(x - b[i]!) <= 4)) graphics = made;
+    if (a.every((x, i) => Math.abs(x - b[i]) <= 4)) graphics = made;
     else made.close();
     return graphics === made;
   } catch {

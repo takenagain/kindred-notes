@@ -269,13 +269,13 @@ describe("dots", () => {
     const renderer = graph(true);
     const dots = renderer.nodes.map((n) => n.circle as unknown as Sprite);
     expect(dots[0]).toBeInstanceOf(Sprite);
-    expect(dots[0]!.texture).toBeInstanceOf(Texture);
-    expect(dots[1]!.texture).toBe(dots[0]!.texture);
+    expect(dots[0].texture).toBeInstanceOf(Texture);
+    expect(dots[1].texture).toBe(dots[0].texture);
     expect(inPicture(renderer, Graphics)).toEqual([]);
   });
 
   test("are as wide as Obsidian's circle, with a soft border around it", () => {
-    const { orig, trim } = (graph(true).nodes[0]!.circle as unknown as { texture: Texture }).texture;
+    const { orig, trim } = (graph(true).nodes[0].circle as unknown as { texture: Texture }).texture;
     expect([orig.width, orig.height]).toEqual([200, 200]);
     expect(trim.x).toBeLessThan(0);
     expect(trim.x * 2 + trim.width).toBeCloseTo(200);
@@ -283,19 +283,19 @@ describe("dots", () => {
 
   test("keep the wide circle around them for a finger, without drawing it", () => {
     const renderer = graph(true, FEW, (r) => (r.touch = true));
-    expect(renderer.nodes[0]!.circle!.hitArea).toEqual(new Circle(100, 100, 500));
-    expect(graph(true).nodes[0]!.circle!.hitArea).toEqual(new Circle(100, 100, 100));
+    expect(renderer.nodes[0].circle!.hitArea).toEqual(new Circle(100, 100, 500));
+    expect(graph(true).nodes[0].circle!.hitArea).toEqual(new Circle(100, 100, 100));
   });
 
   test("listen as Obsidian's circle does", () => {
-    expect(graph(true).nodes[0]!.circle!.heard).toEqual(["pointerdown", "pointerover"]);
+    expect(graph(true).nodes[0].circle!.heard).toEqual(["pointerdown", "pointerover"]);
   });
 });
 
 describe("links", () => {
   test("are one part each, and Obsidian moves and colours it as before", () => {
     const renderer = graph(true);
-    const { px, line } = renderer.links[0]!;
+    const { px, line } = renderer.links[0];
     const sprite = px as Sprite;
     expect(sprite).toBeInstanceOf(Sprite);
     expect(sprite.children).toEqual([]);
@@ -309,13 +309,13 @@ describe("links", () => {
   test("start with the colour and the faintness that Obsidian gives them", () => {
     const renderer = graph(true, { notes: [], links: 0 });
     renderer.setData({ notes: [], links: 1 });
-    renderer.links[0]!.initGraphics();
-    expect(renderer.links[0]!.px).toMatchObject({ alpha: 0.2, tint: 0x333333 });
+    renderer.links[0].initGraphics();
+    expect(renderer.links[0].px).toMatchObject({ alpha: 0.2, tint: 0x333333 });
   });
 
   test("have soft edges on a small device, where the page is not smoothed, and Obsidian's plain line elsewhere", () => {
-    expect((graph(true).links[0]!.px as Sprite).texture).toBeInstanceOf(Texture);
-    expect((graph(false).links[0]!.px as Sprite).texture).toBe(Texture.WHITE);
+    expect((graph(true).links[0].px as Sprite).texture).toBeInstanceOf(Texture);
+    expect((graph(false).links[0].px as Sprite).texture).toBe(Texture.WHITE);
   });
 
   test("have no arrow while arrows are off", () => {
@@ -329,8 +329,8 @@ describe("links", () => {
     renderer.setRenderOptions({ showArrow: true });
     renderer.frame();
     expect(renderer.hanger!.children.length).toBe(4);
-    const arrow = renderer.links[0]!.arrow as unknown as Sprite;
-    expect(arrow.texture).toBe((renderer.links[1]!.arrow as unknown as Sprite).texture);
+    const arrow = renderer.links[0].arrow as unknown as Sprite;
+    expect(arrow.texture).toBe((renderer.links[1].arrow as unknown as Sprite).texture);
     expect(arrow).toMatchObject({ visible: true, scale: { x: 3, y: 3 } });
     // The tip is where Obsidian puts the arrow.
     expect(arrow.anchor).toMatchObject({ x: 1, y: 0.5 });
@@ -342,7 +342,7 @@ describe("links", () => {
   test("that wait for their notes cost nothing, and are made light when the notes are there", () => {
     const renderer = graph(false, { notes: [], links: 0 });
     renderer.setData({ notes: [], links: 1 });
-    const link = renderer.links[0]!;
+    const link = renderer.links[0];
     link.target = { rendered: false };
     renderer.frame();
     expect(link.classes).toBe(Graphics); // Pixi's classes were not replaced for it.
@@ -354,11 +354,11 @@ describe("links", () => {
 
   test("stay as they are when another option changes", () => {
     const renderer = graph(false);
-    const line = renderer.links[0]!.px;
+    const line = renderer.links[0].px;
     renderer.setRenderOptions({});
     renderer.setRenderOptions({ showArrow: false });
     renderer.frame();
-    expect(renderer.links[0]!.px).toBe(line);
+    expect(renderer.links[0].px).toBe(line);
   });
 });
 
@@ -398,12 +398,12 @@ describe("labels", () => {
     for (let i = 0; i < 48; i++) look(renderer, i * 10, i * 10 + 10);
     // The limit, and the few that came before anything was out of view for long enough.
     expect(texts.length).toBeLessThanOrEqual(110);
-    const shown = (n: Note) => (n.text!.children as Text[])[0]!;
+    const shown = (n: Note) => (n.text!.children as Text[])[0];
     for (const n of renderer.nodes.slice(470, 480)) expect(shown(n)).toMatchObject({ text: n.id, style: "small", destroyed: 0, resolution: 2, parent: n.text });
     expect(new Set(renderer.nodes.slice(470, 480).map(shown)).size).toBe(10);
     // The one that gave its canvas away draws itself again.
     look(renderer, 0, 1);
-    expect(shown(renderer.nodes[0]!).text).toBe("n0");
+    expect(shown(renderer.nodes[0]).text).toBe("n0");
   });
 
   test("in view are never dropped", () => {
@@ -424,7 +424,7 @@ describe("labels", () => {
   test("take a new style, also while they are not drawn", () => {
     const renderer = graph(true, many);
     look(renderer, 0, 1);
-    for (const i of [0, 1]) (renderer.nodes[i]!.text as { style: unknown }).style = "large";
+    for (const i of [0, 1]) (renderer.nodes[i].text as { style: unknown }).style = "large";
     look(renderer, 0, 2);
     expect(texts.map((t) => t.style)).toEqual(["large", "large"]);
   });
@@ -439,7 +439,7 @@ describe("labels", () => {
     far(renderer, 0.5);
     look(renderer, 0, 2);
     expect(texts.map((t) => t.resolution)).toEqual([1, 1]);
-    renderer.nodes[0]!.text!.scale.x = 2;
+    renderer.nodes[0].text!.scale.x = 2;
     renderer.frame();
     expect(texts.map((t) => t.resolution)).toEqual([2, 1]);
     far(renderer, 0.9);
@@ -455,14 +455,14 @@ describe("labels", () => {
     const renderer = graph(false, many);
     far(renderer, 0.25);
     look(renderer, 0, 1);
-    expect(texts[0]!.resolution).toBe(2);
+    expect(texts[0].resolution).toBe(2);
   });
 
   test("go with their note", () => {
     const renderer = graph(true);
     look(renderer, 0, 1);
-    renderer.nodes[0]!.clearGraphics();
-    expect(texts[0]!.destroyed).toBe(1);
+    renderer.nodes[0].clearGraphics();
+    expect(texts[0].destroyed).toBe(1);
     renderer.frame();
     expect(kept()).toBe(0);
   });
@@ -483,8 +483,8 @@ describe("the page", () => {
     expect(first.map((t) => t.destroyed)).toEqual(first.map(() => [true]));
     renderer.initGraphics(canvas());
     renderer.frame();
-    expect((renderer.nodes[0]!.circle as unknown as Sprite).texture).not.toBe(first[0]);
-    expect(renderer.nodes[0]!.circle).toMatchObject({ destroyed: 0 });
+    expect((renderer.nodes[0].circle as unknown as Sprite).texture).not.toBe(first[0]);
+    expect(renderer.nodes[0].circle).toMatchObject({ destroyed: 0 });
   });
 
   test("empties its canvas before Obsidian lets go of it, because its memory comes back late otherwise", () => {
@@ -513,8 +513,8 @@ describe("the page", () => {
     const renderer = graph(true);
     renderer.setData({ notes: ["a", "b", "c"], links: 2 });
     renderer.frame();
-    expect(renderer.nodes[2]!.circle).toBeInstanceOf(Sprite);
-    expect(renderer.links[1]!.px).toBeInstanceOf(Sprite);
+    expect(renderer.nodes[2].circle).toBeInstanceOf(Sprite);
+    expect(renderer.links[1].px).toBeInstanceOf(Sprite);
   });
 });
 
@@ -524,27 +524,27 @@ describe("a graph that is not what this file knows", () => {
       const { setData } = r;
       r.setData = function (data) {
         setData.call(r, data);
-        r.nodes[1]!.shape = "star";
+        r.nodes[1].shape = "star";
       };
     });
     const before = { ...PIXI() };
-    expect((renderer.nodes[1]!.circle as unknown as Graphics).drawn).toEqual(["star"]);
-    expect(renderer.nodes[1]!.text).toBeInstanceOf(Text);
-    expect(renderer.links[0]!.arrow).toBeInstanceOf(Graphics);
+    expect((renderer.nodes[1].circle as unknown as Graphics).drawn).toEqual(["star"]);
+    expect(renderer.nodes[1].text).toBeInstanceOf(Text);
+    expect(renderer.links[0].arrow).toBeInstanceOf(Graphics);
     expect(PIXI()).toEqual(before);
     expect(PIXI().Graphics).toBe(Graphics);
   });
 
   test("still gets its arrows when they are switched on later", () => {
     const renderer = graph(true, { notes: ["a"], links: 1 });
-    expect(renderer.links[0]!.arrow).not.toBeInstanceOf(Graphics);
+    expect(renderer.links[0].arrow).not.toBeInstanceOf(Graphics);
     // A note of an unknown shape comes later: from now on Obsidian draws alone.
     renderer.setData({ notes: ["a", "b"], links: 1 });
-    renderer.nodes[1]!.shape = "star";
+    renderer.nodes[1].shape = "star";
     renderer.frame();
     renderer.setRenderOptions({ showArrow: true });
     renderer.frame();
-    expect(renderer.links[0]!.arrow).toBeInstanceOf(Graphics);
+    expect(renderer.links[0].arrow).toBeInstanceOf(Graphics);
   });
 
   test("does not stop the page from opening", () => {
@@ -554,7 +554,7 @@ describe("a graph that is not what this file knows", () => {
   test("without Pixi's parts, nothing is replaced", () => {
     vi.stubGlobal("PIXI", { ...pixi(), BaseTexture: undefined });
     const renderer = graph(true);
-    expect(renderer.nodes[0]!.circle).toBeInstanceOf(Graphics);
-    expect(renderer.links[0]!.px).toBeInstanceOf(Part);
+    expect(renderer.nodes[0].circle).toBeInstanceOf(Graphics);
+    expect(renderer.links[0].px).toBeInstanceOf(Part);
   });
 });

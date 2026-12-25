@@ -18,22 +18,22 @@ export function chooseColours(touching: number[][], before: (number | undefined)
   const colours: number[] = [];
   const used = new Array<number>(COLOURS).fill(0);
   const cost = (group: number, colour: number): number => {
-    let sum = used[colour]! * 5 + colour * 0.001;
+    let sum = used[colour] * 5 + colour * 0.001;
     for (let other = 0; other < count; other++) {
       const c = colours[other];
-      if (c === undefined || !touching[group]![other]) continue;
-      sum += touching[group]![other]! * (c === colour ? 20 : areApart(c, colour) ? 0 : has(WEAK_PAIRS, c, colour) ? 2 : 6);
+      if (c === undefined || !touching[group][other]) continue;
+      sum += touching[group][other] * (c === colour ? 20 : areApart(c, colour) ? 0 : has(WEAK_PAIRS, c, colour) ? 2 : 6);
     }
     return sum;
   };
   const take = (group: number, colour: number): void => {
     colours[group] = colour;
-    used[colour]!++;
+    used[colour]++;
   };
   for (let g = 0; g < count; g++) if (before[g] !== undefined) take(g, before[g]!);
   // The group with the most neighbours first: later it would have the least choice.
   const neighbours = touching.map((row) => row.reduce((a, b) => a + b, 0));
-  for (const g of [...touching.keys()].sort((a, b) => neighbours[b]! - neighbours[a]!)) {
+  for (const g of [...touching.keys()].sort((a, b) => neighbours[b] - neighbours[a])) {
     if (colours[g] !== undefined) continue;
     let cheapest = 0;
     for (let c = 1; c < used.length; c++) if (cost(g, c) < cost(g, cheapest)) cheapest = c;
@@ -47,9 +47,9 @@ export function matchGroups(paths: string[], groups: ArrayLike<number>, old: Map
   const common = new Map<string, number>();
   let count = 0;
   paths.forEach((path, i) => {
-    count = Math.max(count, groups[i]! + 1);
+    count = Math.max(count, groups[i] + 1);
     const before = old.get(path);
-    if (before !== undefined) common.set(`${groups[i]!} ${before}`, (common.get(`${groups[i]!} ${before}`) ?? 0) + 1);
+    if (before !== undefined) common.set(`${groups[i]} ${before}`, (common.get(`${groups[i]} ${before}`) ?? 0) + 1);
   });
   const result = new Array<number | undefined>(count).fill(undefined);
   const taken = new Set<number>();

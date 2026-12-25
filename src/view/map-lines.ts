@@ -49,14 +49,14 @@ export function drawLines(c: CanvasRenderingContext2D, camera: Camera, scene: Li
   };
 
   for (let i = 0; i < view.lineA.length; i++) {
-    const a = view.lineA[i]!;
-    const b = view.lineB[i]!;
+    const a = view.lineA[i];
+    const b = view.lineB[i];
     if (focus && !(focus[a] && focus[b])) continue;
-    const p = camera.toScreen(view.x[a]!, view.y[a]!);
-    const q = camera.toScreen(view.x[b]!, view.y[b]!);
+    const p = camera.toScreen(view.x[a], view.y[a]);
+    const q = camera.toScreen(view.x[b], view.y[b]);
     if (Math.max(p.x, q.x) < -10 || Math.min(p.x, q.x) > width + 10 || Math.max(p.y, q.y) < -10 || Math.min(p.y, q.y) > height + 10) continue;
 
-    const flags = view.lineFlags[i]!;
+    const flags = view.lineFlags[i];
     const similar = (flags & SIMILAR) !== 0;
     const touching = hover >= 0 && (a === hover || b === hover);
     const faded = (hover >= 0 && !touching) || (lit !== undefined && !(lit[a] && lit[b]));

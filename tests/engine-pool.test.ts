@@ -69,7 +69,7 @@ describe("the pool", () => {
     expect(vectors).toHaveLength(512);
     expect(question).toHaveLength(256);
     expect(loads).toBe(1);
-    expect(FakeWorker.all[0]!.seen.map((m) => m.type)).toEqual(["load", "question", "embed"]);
+    expect(FakeWorker.all[0].seen.map((m) => m.type)).toEqual(["load", "question", "embed"]);
   });
 
   test("the nearest notes are computed without loading the model", async () => {
@@ -78,7 +78,7 @@ describe("the pool", () => {
     await vi.advanceTimersByTimeAsync(100);
     await answer;
     expect(loads).toBe(0);
-    expect(FakeWorker.all[0]!.seen.map((m) => m.type)).toEqual(["near"]);
+    expect(FakeWorker.all[0].seen.map((m) => m.type)).toEqual(["near"]);
   });
 
   test("a worker that cannot start is an error, not silence", async () => {
@@ -120,7 +120,7 @@ describe("the pool", () => {
     await vi.advanceTimersByTimeAsync(100);
     await first;
     await vi.advanceTimersByTimeAsync(1100);
-    expect(FakeWorker.all[0]!.ended).toBe(true);
+    expect(FakeWorker.all[0].ended).toBe(true);
     const second = e.embed(["x"]);
     await vi.advanceTimersByTimeAsync(100);
     await second;
@@ -133,9 +133,9 @@ describe("the pool", () => {
     const first = e.embed(["a"]);
     await vi.advanceTimersByTimeAsync(100);
     await first;
-    expect(FakeWorker.all[0]!.ended).toBe(false);
+    expect(FakeWorker.all[0].ended).toBe(false);
     e.rest();
-    expect(FakeWorker.all[0]!.ended).toBe(true);
+    expect(FakeWorker.all[0].ended).toBe(true);
     const again = e.embed(["b"]);
     await vi.advanceTimersByTimeAsync(100);
     await again;
@@ -148,10 +148,10 @@ describe("the pool", () => {
     const first = e.embed(["a"]);
     await vi.advanceTimersByTimeAsync(15);
     e.rest();
-    expect(FakeWorker.all[0]!.ended).toBe(false);
+    expect(FakeWorker.all[0].ended).toBe(false);
     await vi.advanceTimersByTimeAsync(10);
     expect(await first).toHaveLength(256);
-    expect(FakeWorker.all[0]!.ended).toBe(true);
+    expect(FakeWorker.all[0].ended).toBe(true);
   });
 
   test("work that comes after that is done, and the workers stay for the usual time", async () => {
@@ -163,7 +163,7 @@ describe("the pool", () => {
     await vi.advanceTimersByTimeAsync(50);
     await Promise.all([first, second]);
     expect(FakeWorker.all).toHaveLength(1);
-    expect(FakeWorker.all[0]!.ended).toBe(false);
+    expect(FakeWorker.all[0].ended).toBe(false);
   });
 
   test("an error reaches the caller and the pool goes on", async () => {
@@ -182,7 +182,7 @@ describe("the pool", () => {
     const e = engine(1);
     const bad = expect(e.embed(["x"])).rejects.toThrow();
     await vi.advanceTimersByTimeAsync(5);
-    FakeWorker.all[0]!.onerror?.({ message: "crash" });
+    FakeWorker.all[0].onerror?.({ message: "crash" });
     await bad;
     const good = e.embed(["x"]);
     await vi.advanceTimersByTimeAsync(100);
@@ -251,7 +251,7 @@ describe("with a graphics chip", () => {
     await vi.advanceTimersByTimeAsync(200);
     await question;
     await answers;
-    expect(FakeWorker.all[1]!.seen.map((m) => m.type)).toEqual(["load", "question"]);
+    expect(FakeWorker.all[1].seen.map((m) => m.type)).toEqual(["load", "question"]);
   });
 
   test("a machine without one uses the processor", async () => {

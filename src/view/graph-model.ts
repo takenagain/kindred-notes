@@ -119,7 +119,7 @@ export function buildGraph(data: GraphData): Graph {
   const key = (a: number, b: number): number => Math.min(a, b) * count + Math.max(a, b);
   // An empty note is found on the map by its title, but it is not a note of the map: it is a hub, as a folder note is.
   const empty = data.empty ?? (() => false);
-  const onMap = Uint8Array.from({ length: count }, (_, i) => (i < mapCount && !empty(paths[i]!) ? 1 : 0));
+  const onMap = Uint8Array.from({ length: count }, (_, i) => (i < mapCount && !empty(paths[i]) ? 1 : 0));
   const hubList: number[] = [];
   for (let i = 0; i < count; i++) if (!onMap[i]) hubList.push(i);
 
@@ -140,7 +140,7 @@ export function buildGraph(data: GraphData): Graph {
       pairB.push(Math.max(from, to));
       pairFlags.push(0);
     }
-    pairFlags[pair]! |= from < to ? FORWARD : BACK;
+    pairFlags[pair] |= from < to ? FORWARD : BACK;
   }
 
   const simA: number[] = [];
@@ -162,8 +162,8 @@ export function buildGraph(data: GraphData): Graph {
 
   const deg = new Int32Array(count);
   pairA.forEach((a, p) => {
-    deg[a]!++;
-    deg[pairB[p]!]!++;
+    deg[a]++;
+    deg[pairB[p]]++;
   });
   // From 1 up to, never quite, 2: a note with 20 links is one and a half times as large as a note without links. A fixed
   // curve keeps a dot the same size when other notes come or go.
@@ -188,8 +188,8 @@ export function buildGraph(data: GraphData): Graph {
   const nearTo: number[] = [];
   const nearVia: number[] = [];
   pairA.forEach((a, p) => {
-    const b = pairB[p]!;
-    const flags = pairFlags[p]!;
+    const b = pairB[p];
+    const flags = pairFlags[p];
     if (flags & FORWARD) {
       outFrom.push(a);
       outTo.push(b);
@@ -222,7 +222,7 @@ export function buildGraph(data: GraphData): Graph {
   const simTo: number[] = [];
   const simVia: number[] = [];
   simA.forEach((a, s) => {
-    const b = simB[s]!;
+    const b = simB[s];
     simFrom.push(a, b);
     simTo.push(b, a);
     simVia.push(s, s);
@@ -237,7 +237,7 @@ export function buildGraph(data: GraphData): Graph {
   };
   nextTo(x, y, mapCount, (i, j) => {
     if (!onMap[i] || !onMap[j]) return;
-    const [a, b] = [notes[i]!, notes[j]!];
+    const [a, b] = [notes[i], notes[j]];
     if (a.group !== b.group || a.subgroup === b.subgroup) return;
     touch(a.subgroup, b.subgroup, 1);
     touch(b.subgroup, a.subgroup, 1);
@@ -247,15 +247,15 @@ export function buildGraph(data: GraphData): Graph {
   const parts = groups.flatMap((g, i) => (g.parent >= 0 ? [i] : []));
   const partColour = new Map<number, number>();
   for (const topic of topics) {
-    for (const part of parts.filter((p) => groups[p]!.parent === topic)) {
+    for (const part of parts.filter((p) => groups[p].parent === topic)) {
       // The first part gets the first colour; a part takes the colour that its neighbours use least.
       const used = new Float64Array(COLOURS);
       for (const [other, weight] of adjacent.get(part) ?? []) {
         const colour = partColour.get(other);
-        if (colour !== undefined) used[colour]! += weight;
+        if (colour !== undefined) used[colour] += weight;
       }
       let best = 0;
-      for (let c = 1; c < COLOURS; c++) if (used[c]! < used[best]!) best = c;
+      for (let c = 1; c < COLOURS; c++) if (used[c] < used[best]) best = c;
       partColour.set(part, best);
     }
   }
@@ -286,8 +286,8 @@ export function buildGraph(data: GraphData): Graph {
     return rank < 0 ? largest.length : rank;
   });
   const entries: Record<Colouring, Entry[]> = {
-    topic: [...topics.map((g) => ({ name: groups[g]!.name, colour: groups[g]!.colour })), OTHER],
-    part: [...parts.map((g) => ({ name: groups[g]!.name, colour: partColour.get(g) })), OTHER],
+    topic: [...topics.map((g) => ({ name: groups[g].name, colour: groups[g].colour })), OTHER],
+    part: [...parts.map((g) => ({ name: groups[g].name, colour: partColour.get(g) })), OTHER],
     folder: [...largest.map((name, colour) => ({ name, colour })), { name: "Other", colour: undefined }],
   };
 
@@ -325,7 +325,7 @@ export function viewOf(graph: Graph, options: GraphOptions): View {
   const { count, mapCount, near } = graph;
   const test = readFilter(options.filter);
   const pass = new Uint8Array(count);
-  for (let i = 0; i < count; i++) pass[i] = test(graph.notes[i]!) ? 1 : 0;
+  for (let i = 0; i < count; i++) pass[i] = test(graph.notes[i]) ? 1 : 0;
 
   const x = Float64Array.from(graph.x);
   const y = Float64Array.from(graph.y);
@@ -336,11 +336,11 @@ export function viewOf(graph: Graph, options: GraphOptions): View {
       if (!pass[hub]) continue;
       const xs: number[] = [];
       const ys: number[] = [];
-      for (let e = near.start[hub]!; e < near.start[hub + 1]!; e++) {
-        const note = near.to[e]!;
+      for (let e = near.start[hub]; e < near.start[hub + 1]; e++) {
+        const note = near.to[e];
         if (!pass[note]) continue;
-        xs.push(x[note]!);
-        ys.push(y[note]!);
+        xs.push(x[note]);
+        ys.push(y[note]);
       }
       if (xs.length < 2) continue;
       x[hub] = median(xs);
@@ -365,17 +365,17 @@ export function viewOf(graph: Graph, options: GraphOptions): View {
   const threshold = options.least / 100;
   if (options.links) {
     graph.pairA.forEach((a, p) => {
-      const b = graph.pairB[p]!;
-      if (candidate[a] && candidate[b]) line(a, b, graph.pairFlags[p]!, 0);
+      const b = graph.pairB[p];
+      if (candidate[a] && candidate[b]) line(a, b, graph.pairFlags[p], 0);
     });
   }
   if (options.similar) {
     graph.simA.forEach((a, s) => {
-      const b = graph.simB[s]!;
-      const score = graph.simScore[s]!;
+      const b = graph.simB[s];
+      const score = graph.simScore[s];
       if (score < threshold || !candidate[a] || !candidate[b]) return;
       // Notes that are linked already have their line.
-      if (options.links && graph.simLink[s]! >= 0) return;
+      if (options.links && graph.simLink[s] >= 0) return;
       line(a, b, SIMILAR, score);
     });
   }
@@ -410,18 +410,18 @@ export function neighbours(graph: Graph, view: View, node: number, kind: Kind): 
   if (kind === "similar") {
     if (!view.similarOn) return NONE;
     const { start, to, via } = graph.similar;
-    for (let e = start[node]!; e < start[node + 1]!; e++) {
-      const other = to[e]!;
-      const s = via[e]!;
-      if (!view.candidate[other] || graph.simScore[s]! < view.threshold) continue;
-      if (view.linksOn && graph.simLink[s]! >= 0) continue;
+    for (let e = start[node]; e < start[node + 1]; e++) {
+      const other = to[e];
+      const s = via[e];
+      if (!view.candidate[other] || graph.simScore[s] < view.threshold) continue;
+      if (view.linksOn && graph.simLink[s] >= 0) continue;
       found.push(other);
     }
   } else {
     if (!view.linksOn) return NONE;
     const { start, to } = kind === "out" ? graph.out : graph.incoming;
-    for (let e = start[node]!; e < start[node + 1]!; e++) {
-      if (view.candidate[to[e]!]) found.push(to[e]!);
+    for (let e = start[node]; e < start[node + 1]; e++) {
+      if (view.candidate[to[e]]) found.push(to[e]);
     }
   }
   return Int32Array.from(found);
@@ -456,14 +456,14 @@ export function surroundings(graph: Graph, view: View, node: number, options: Pi
 }
 
 export function colourOf(graph: Graph, node: number, mode: Colouring): number | undefined {
-  return graph.entries[mode][graph.entryOf[mode][node]!]!.colour;
+  return graph.entries[mode][graph.entryOf[mode][node]].colour;
 }
 
 // The groups, folders or parts on screen, with the number of dots in each. Entries without dots are left out.
 export function legendOf(graph: Graph, view: View, mode: Colouring): LegendItem[] {
   const counts = new Array<number>(graph.entries[mode].length).fill(0);
-  for (const node of view.dots) counts[graph.entryOf[mode][node]!]!++;
-  return graph.entries[mode].flatMap((entry, e) => (counts[e]! > 0 ? [{ ...entry, entry: e, count: counts[e]! }] : []));
+  for (const node of view.dots) counts[graph.entryOf[mode][node]]++;
+  return graph.entries[mode].flatMap((entry, e) => (counts[e] > 0 ? [{ ...entry, entry: e, count: counts[e] }] : []));
 }
 
 export function nodeOf(graph: Graph, path: string): number | undefined {
@@ -477,13 +477,13 @@ function folderOf(path: string): string {
 
 function table(count: number, from: number[], to: number[], via: number[]): Table {
   const start = new Int32Array(count + 1);
-  for (const f of from) start[f + 1]!++;
-  for (let i = 0; i < count; i++) start[i + 1]! += start[i]!;
+  for (const f of from) start[f + 1]++;
+  for (let i = 0; i < count; i++) start[i + 1] += start[i];
   const fill = start.slice(0, count);
   const targets = new Int32Array(from.length);
   const pairs = new Int32Array(from.length);
   from.forEach((f, e) => {
-    const at = fill[f]!++;
+    const at = fill[f]++;
     targets[at] = to[e]!;
     pairs[at] = via[e]!;
   });
@@ -496,14 +496,14 @@ function nextTo(x: Float64Array, y: Float64Array, count: number, visit: (i: numb
   if (count < 2) return;
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
   for (let i = 0; i < count; i++) {
-    minX = Math.min(minX, x[i]!);
-    maxX = Math.max(maxX, x[i]!);
-    minY = Math.min(minY, y[i]!);
-    maxY = Math.max(maxY, y[i]!);
+    minX = Math.min(minX, x[i]);
+    maxX = Math.max(maxX, x[i]);
+    minY = Math.min(minY, y[i]);
+    maxY = Math.max(maxY, y[i]);
   }
   const [w, h] = [maxX - minX, maxY - minY];
   const side = Math.max(Math.sqrt((w * h) / count), w / count, h / count, 1e-9) * 1.5;
-  const cell = (i: number): number => Math.floor((x[i]! - minX) / side) * 1e7 + Math.floor((y[i]! - minY) / side);
+  const cell = (i: number): number => Math.floor((x[i] - minX) / side) * 1e7 + Math.floor((y[i] - minY) / side);
   const buckets = new Map<number, number[]>();
   for (let i = 0; i < count; i++) {
     const k = cell(i);
@@ -512,13 +512,13 @@ function nextTo(x: Float64Array, y: Float64Array, count: number, visit: (i: numb
     else buckets.set(k, [i]);
   }
   for (let i = 0; i < count; i++) {
-    const cx = Math.floor((x[i]! - minX) / side);
-    const cy = Math.floor((y[i]! - minY) / side);
+    const cx = Math.floor((x[i] - minX) / side);
+    const cy = Math.floor((y[i] - minY) / side);
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
         for (const j of buckets.get((cx + dx) * 1e7 + (cy + dy)) ?? []) {
           if (j <= i) continue;
-          const [ddx, ddy] = [x[i]! - x[j]!, y[i]! - y[j]!];
+          const [ddx, ddy] = [x[i] - x[j], y[i] - y[j]];
           if (ddx * ddx + ddy * ddy < side * side) visit(i, j);
         }
       }
@@ -529,5 +529,5 @@ function nextTo(x: Float64Array, y: Float64Array, count: number, visit: (i: numb
 function median(values: number[]): number {
   const sorted = values.sort((a, b) => a - b);
   const middle = sorted.length >> 1;
-  return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }

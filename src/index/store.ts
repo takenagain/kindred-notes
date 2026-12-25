@@ -82,7 +82,7 @@ export class IndexStore {
 
   async saveMap(map: StoredMap): Promise<void> {
     this.map = map;
-    await this.write(MAP, new TextEncoder().encode(JSON.stringify(map)).buffer as ArrayBuffer);
+    await this.write(MAP, new TextEncoder().encode(JSON.stringify(map)).buffer);
   }
 
   // The note keeps its place on the map. In memory only: saveMap writes it. Returns whether the note is on the map.

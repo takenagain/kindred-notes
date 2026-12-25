@@ -17,7 +17,7 @@ const MOVES = [0, 1, -1, 2, -2, 3, -3]; // in heights
 
 // mapWidth: how wide the whole map is at the moment. On a phone, longer names would hide most of the dots.
 export function groupLabel(name: string, mapWidth: number): string {
-  return mapWidth < NARROW ? name.split(", ")[0]! : name;
+  return mapWidth < NARROW ? name.split(", ")[0] : name;
 }
 
 // The names that come first win.

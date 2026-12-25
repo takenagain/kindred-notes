@@ -33,20 +33,20 @@ export function arrange(scores: number[], similarity: (i: number, j: number) => 
   const left = new Set(scores.keys());
   left.delete(0);
   while (left.size > 0) {
-    const last = round[round.length - 1]!;
+    const last = round[round.length - 1];
     let next = -1;
     for (const i of left) if (next < 0 || similarity(last, i) > similarity(last, next)) next = i;
     round.push(next);
     left.delete(next);
   }
-  const gaps = round.map((i, at) => 0.35 + 1 - clamp(similarity(i, round[(at + 1) % count]!), 0, 1));
+  const gaps = round.map((i, at) => 0.35 + 1 - clamp(similarity(i, round[(at + 1) % count]), 0, 1));
   const total = gaps.reduce((a, b) => a + b, 0);
   const points: Point[] = new Array<Point>(count);
   let angle = -Math.PI / 2;
   round.forEach((i, at) => {
-    const far = 0.42 + 0.58 * ((high - scores[i]!) / (high - low || 1));
+    const far = 0.42 + 0.58 * ((high - scores[i]) / (high - low || 1));
     points[i] = { x: centre.x + Math.cos(angle) * reach.x * far, y: centre.y + Math.sin(angle) * reach.y * far };
-    angle += (gaps[at]! / total) * 2 * Math.PI;
+    angle += (gaps[at] / total) * 2 * Math.PI;
   });
 
   const push = (a: Point, b: Point, distance: number, both: boolean): void => {
@@ -62,8 +62,8 @@ export function arrange(scores: number[], similarity: (i: number, j: number) => 
   };
   for (let n = 0; n < 80; n++) {
     for (let i = 0; i < count; i++) {
-      push(centre, points[i]!, APART * 1.6, false);
-      for (let j = i + 1; j < count; j++) push(points[i]!, points[j]!, APART, true);
+      push(centre, points[i], APART * 1.6, false);
+      for (let j = i + 1; j < count; j++) push(points[i], points[j], APART, true);
     }
   }
   return points;
@@ -81,7 +81,7 @@ export function placeLabels(points: Point[], widths: number[], box: Box, centre:
   const hit = (a: Area, b: Area): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
   const taken: Area[] = [around(centre.x, centre.y, 24, 24), ...points.map((p) => around(p.x, p.y, 18, 12))];
   return points.map((p, i) => {
-    const w = widths[i]!;
+    const w = widths[i];
     const options: Label[] = [
       { side: "below", x: p.x, y: p.y + 14 },
       { side: "above", x: p.x, y: p.y - 14 },

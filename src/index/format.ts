@@ -44,7 +44,7 @@ export function encodeNotes(notes: NoteEntry[]): ArrayBuffer {
   let size = HEADER;
   sorted.forEach((n, i) => {
     const s = n.lines.length;
-    size += 12 + align(paths[i]!.length) + s * 12 + align(s * 2) + n.words.length * 4 + s * DIMENSIONS;
+    size += 12 + align(paths[i].length) + s * 12 + align(s * 2) + n.words.length * 4 + s * DIMENSIONS;
   });
   const file = new ArrayBuffer(size);
   const view = new DataView(file);
@@ -58,10 +58,10 @@ export function encodeNotes(notes: NoteEntry[]): ArrayBuffer {
   sorted.forEach((n, i) => {
     view.setUint32(at, n.lines.length, true);
     view.setUint32(at + 4, n.words.length, true);
-    view.setUint16(at + 8, paths[i]!.length, true);
+    view.setUint16(at + 8, paths[i].length, true);
     view.setUint8(at + 10, n.generated ? 1 : 0);
     at += 12;
-    put(paths[i]!);
+    put(paths[i]);
     put(n.lines);
     put(n.hashes);
     put(n.weights);
@@ -128,7 +128,7 @@ export function encodeShared(shared: SharedData): ArrayBuffer {
 export function decodeShared(file: ArrayBuffer): SharedData | null {
   if (!isWhole(file, SHARED)) return null;
   try {
-    const length = new Uint32Array(file, 8, 1)[0]!;
+    const length = new Uint32Array(file, 8, 1)[0];
     const head = JSON.parse(new TextDecoder().decode(new Uint8Array(file, HEADER, length))) as { folders: string[]; repeated: number };
     const vectors = HEADER + align(length);
     return {

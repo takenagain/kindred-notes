@@ -28,10 +28,10 @@ class Hover implements HoverParent {
     return this.popover;
   }
 
-  set hoverPopover(popover: HoverPopover | null) {
+  set hoverPopover(popover: Popover | null) {
     this.popover = popover;
     // Obsidian is still showing it at this moment, so it is hidden right after.
-    if (this.left) queueMicrotask(() => (popover as Popover | null)?.hide?.());
+    if (this.left) queueMicrotask(() => popover?.hide?.());
   }
 
   // The mouse is back on the note. False when there is no popover to keep.

@@ -34,11 +34,11 @@ export class MapTouch {
 
   // The card of a tapped note: its title, its folder and its topic.
   showCard(graph: Graph, node: number): void {
-    const path = graph.path[node]!;
-    const topic = graph.entries.topic[graph.entryOf.topic[node]!]?.name ?? "";
+    const path = graph.path[node];
+    const topic = graph.entries.topic[graph.entryOf.topic[node]]?.name ?? "";
     const details = [folderOf(path), graph.onMap[node] ? topic : "Not on the map"].filter(Boolean).join(" · ");
     this.shownPath = path;
-    this.card.show(path, graph.notes[node]!.title, details);
+    this.card.show(path, graph.notes[node].title, details);
   }
 
   hideCard(): void {

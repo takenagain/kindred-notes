@@ -49,7 +49,7 @@ export class GpuEncoder {
     let used = 0;
     let first = 0; // text of this round
     for (let i = 0; i <= texts.length; i++) {
-      const ids = i < texts.length ? this.tokenizer.encode(texts[i]!) : undefined;
+      const ids = i < texts.length ? this.tokenizer.encode(texts[i]) : undefined;
       if (i > first && (!ids || used + ids.length > TOKENS || i - first === TEXTS)) {
         out.set(await this.round(tokens.subarray(0, used * 4), places.subarray(0, (i - first) * 4)), first * this.outputs);
         used = 0;
@@ -121,7 +121,7 @@ async function build(device: GPUDevice, file: ArrayBuffer, half: boolean) {
   ) as Record<(typeof names)[number], GPUComputePipeline>;
 
   const at = (name: string): number => {
-    const [offset] = header.parts[name]!;
+    const [offset] = header.parts[name];
     if (offset % 16 !== 0) throw new Error("The model file has an unknown layout.");
     return offset / 16;
   };

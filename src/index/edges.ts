@@ -24,10 +24,10 @@ export function similarOf(paths: string[], near: Neighbours): GraphEdges["simila
   const pairs = new Map<string, { a: string; b: string; score: number }>();
   paths.forEach((path, i) => {
     for (let n = 0; n < near.k; n++) {
-      const j = near.index[i * near.k + n]!;
-      const score = near.similarity[i * near.k + n]!;
+      const j = near.index[i * near.k + n];
+      const score = near.similarity[i * near.k + n];
       if (j < 0 || j >= paths.length || j === i || !(score > 0)) continue;
-      const other = paths[j]!;
+      const other = paths[j];
       const [a, b] = path < other ? [path, other] : [other, path];
       const key = `${a}\n${b}`;
       const found = pairs.get(key);

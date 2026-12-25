@@ -118,7 +118,7 @@ describe("on the computer that keeps the index", () => {
     expect(model.texts).toEqual([]);
     await vi.advanceTimersByTimeAsync(15_000);
     expect(model.texts).toEqual(["Run. rye flour"]);
-    expect(c.index.related("sport/Run.md", 1)[0]!.path).toBe("food/Rye.md");
+    expect(c.index.related("sport/Run.md", 1)[0].path).toBe("food/Rye.md");
   });
 
   test("a renamed note keeps its vectors, a deleted one goes", async () => {
@@ -147,7 +147,7 @@ describe("on the computer that keeps the index", () => {
     const changed = vi.fn();
     c.changed.on(changed);
     c.noteRenamed("sport/Run.md", "sport/Race.md");
-    expect((await c.search("long run shoes", 1))[0]!.path).toBe("sport/Race.md");
+    expect((await c.search("long run shoes", 1))[0].path).toBe("sport/Race.md");
     await vi.advanceTimersByTimeAsync(1_000);
     expect(changed).toHaveBeenCalledTimes(1); // the views are told without the wait for the text
     expect(c.map()!.notes).toContainEqual({ ...place, path: "sport/Race.md" }); // its dot does not move
@@ -204,7 +204,7 @@ describe("on the computer that keeps the index", () => {
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(c.status.problem).toBe("");
     expect(c.index.get("recipes/Pie.md")).toBeUndefined();
-    expect(c.index.related("sport/Run.md", 1)[0]!.path).toBe("food/Rye.md");
+    expect(c.index.related("sport/Run.md", 1)[0].path).toBe("food/Rye.md");
   });
 
   test("a disk that fails once does not end everything", async () => {
@@ -602,7 +602,7 @@ describe("on a device that only reads", () => {
     const answers: string[][] = [];
     await reader.related("sport/Run.md", 3, (hits) => answers.push(hits.map((h) => h.path)));
     expect(answers).toHaveLength(2);
-    expect(answers[1]![0]).toBe("food/Rye.md");
+    expect(answers[1][0]).toBe("food/Rye.md");
     answers.length = 0;
     await reader.related("food/Rye.md", 3, (hits) => answers.push(hits.map((h) => h.path)));
     expect(answers).toHaveLength(1);
@@ -625,7 +625,7 @@ describe("questions", () => {
     const answers: string[][] = [];
     await c.related("food/food.md", 3, (hits) => answers.push(hits.map((h) => h.path)));
     expect(answers).toHaveLength(1);
-    expect(answers[0]![0]).toBe("food/Rye.md");
+    expect(answers[0][0]).toBe("food/Rye.md");
     expect((await finderFor(c).related("food/food.md", 3, () => true)).map((f) => f.path)).toEqual(answers[0]);
   });
 
@@ -642,11 +642,11 @@ describe("questions", () => {
     const c = core();
     await c.update();
     const [hit] = await c.search("steam oven stone", 1);
-    expect(hit!.path).toBe("food/Bread.md");
-    const passage = await c.passage(hit!);
+    expect(hit.path).toBe("food/Bread.md");
+    const passage = await c.passage(hit);
     expect(passage!.text).toContain("hot stone and steam");
     vault.notes.delete("food/Bread.md");
-    expect(await c.passage(hit!)).toBeUndefined();
+    expect(await c.passage(hit)).toBeUndefined();
   });
 
   test("agents get title, heading, line and text", async () => {
@@ -659,6 +659,6 @@ describe("questions", () => {
     expect(found).toMatchObject({ path: "sport/Plan.md", title: "Plan", heading: "Shoes", line: 3, excerpt: shoes });
     const related = await finder.related("food/Rye.md", 5, (p) => p !== "food/Bread.md");
     expect(related.map((r) => r.path)).not.toContain("food/Bread.md");
-    expect(related[0]!.score).toBeGreaterThan(0);
+    expect(related[0].score).toBeGreaterThan(0);
   });
 });

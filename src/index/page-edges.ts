@@ -99,5 +99,5 @@ const sameLink = (x: Link, y: Link): boolean => x.from === y.from && x.to === y.
 const samePair = (x: Pair, y: Pair): boolean => x.a === y.a && x.b === y.b && x.score === y.score;
 
 function sameList<T>(x: T[], y: T[], same: (a: T, b: T) => boolean): boolean {
-  return x === y || (x.length === y.length && x.every((item, i) => same(item, y[i]!)));
+  return x === y || (x.length === y.length && x.every((item, i) => same(item, y[i])));
 }

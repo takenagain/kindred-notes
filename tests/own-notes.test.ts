@@ -153,7 +153,7 @@ describe("what changes on the device", () => {
     edit(core, "sport/Run.md", "\n\na long run with new shoes");
     await vi.advanceTimersByTimeAsync(40_000);
     expect(model.texts).toEqual([]);
-    expect((await core.search("run shoes", 1))[0]!.line).toBe(2);
+    expect((await core.search("run shoes", 1))[0].line).toBe(2);
   });
 
   test("a renamed note is there at once under its new name", async () => {

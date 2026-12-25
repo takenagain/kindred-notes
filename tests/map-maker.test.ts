@@ -52,12 +52,12 @@ describe("the map", () => {
     await maker.build();
     const map = store.map!;
     expect(map.notes).toHaveLength(60);
-    const groupOf = new Map(map.notes.map((n) => [n[0], map.groups[n[3]]!]));
+    const groupOf = new Map(map.notes.map((n) => [n[0], map.groups[n[3]]]));
     expect(groupOf.get("food/Bread a.md")).toBe(groupOf.get("food/Bread b.md"));
     expect(groupOf.get("food/Bread a.md")).not.toBe(groupOf.get("sport/Run a.md"));
     expect(groupOf.get("food/Bread a.md")!.name.toLowerCase()).toMatch(/bread|flour|dough|oven|yeast|loaf|water/);
     expect(map.groups.filter((g) => g.parent === -1).reduce((s, g) => s + g.size, 0)).toBe(60);
-    for (const [, , , group, subgroup] of map.notes) expect(map.groups[subgroup]!.parent).toBe(group);
+    for (const [, , , group, subgroup] of map.notes) expect(map.groups[subgroup].parent).toBe(group);
     const reader = new IndexStore(disk, "x", new NoteIndex());
     await reader.refresh();
     expect(reader.map).toEqual(map);
@@ -100,7 +100,7 @@ describe("the map", () => {
     const { notes, groups } = maker.current()!;
     const fresh = notes.find((n) => n.path === "food/New bread.md")!;
     const bread = notes.filter((n) => n.path.startsWith("food/Bread"));
-    expect(groups[fresh.group]!.name).toBe(groups[bread[0]!.group]!.name);
+    expect(groups[fresh.group].name).toBe(groups[bread[0].group].name);
     expect(notes.some((n) => n.path === "sport/Run a.md")).toBe(false);
     expect(builds).toBe(1);
   });
@@ -125,7 +125,7 @@ describe("the map", () => {
     ];
     await maker.build();
     const paths = store.map!.notes.map((n) => n[0]);
-    const pairs = inputs[0]!.links.map(([a, b]) => [paths[a], paths[b]]);
+    const pairs = inputs[0].links.map(([a, b]) => [paths[a], paths[b]]);
     expect(pairs).toEqual([["food/Bread a.md", "sport/Run a.md"]]);
   });
 

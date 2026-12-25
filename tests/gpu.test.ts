@@ -54,7 +54,7 @@ describe.skipIf(!adapter).each([[true], [false]])("on the graphics chip, 16-bit 
     texts.forEach((t, i) => {
       const same = Int8Array.from(cpu.embed(t), (x) => Math.round(x * 127));
       expect(dot(unit(bytes, i), unit(same, 0))).toBeGreaterThan(0.9999);
-      expect(Math.max(...same.map((x, k) => Math.abs(x - bytes[i * 256 + k]!)))).toBeLessThanOrEqual(2);
+      expect(Math.max(...same.map((x, k) => Math.abs(x - bytes[i * 256 + k])))).toBeLessThanOrEqual(2);
     });
   });
 

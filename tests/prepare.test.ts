@@ -76,7 +76,7 @@ describe("splitting", () => {
     const long = "word ".repeat(60).trim();
     const s = split(`# One\nshort\n## Two\n${long}\n## Three\n${long}`);
     expect(s.map((x) => [x.line, x.heading])).toEqual([[0, "One"], [4, "One > Three"]]);
-    expect(s[0]!.text).toBe(`short\nTwo.\n${long}`);
+    expect(s[0].text).toBe(`short\nTwo.\n${long}`);
   });
 
   test("no section is longer than 1,000 characters, also without spaces to cut at", () => {
@@ -124,7 +124,7 @@ describe("what the model reads", () => {
 });
 
 describe("web addresses", () => {
-  const text = (line: string) => readLines(line).lines[0]!.text;
+  const text = (line: string) => readLines(line).lines[0].text;
 
   test("the words of an address stay, its ids and the rest go", () => {
     expect(text("- https://example.org/recipes/how-to-bake-rye-bread")).toBe("how to bake rye bread");

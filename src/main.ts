@@ -222,7 +222,7 @@ export default class KindredNotesPlugin extends Plugin {
     const active = workspace.activeLeaf;
     const empty = active?.view.getViewType() === "empty" ? active : undefined;
     const leaf = empty ?? [...workspace.getLeavesOfType(VIEW_LINKS), ...workspace.getLeavesOfType(VIEW_MAP)][0] ?? workspace.getLeaf("tab");
-    await this.showGraph(mode ?? storedMode(this.app.loadLocalStorage(MODE_KEY)), leaf);
+    await this.showGraph(mode ?? storedMode(this.app.loadLocalStorage(MODE_KEY) as string | null), leaf);
     await workspace.revealLeaf(leaf);
     return leaf;
   }

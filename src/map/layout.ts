@@ -27,34 +27,34 @@ export function layout(count: number, links: Links, start: Float32Array, options
   const due = every.map((e) => e * rnd());
 
   const step = (head: number, tail: number, rate: number): void => {
-    let dx = xy[head]! - xy[tail]!;
-    let dy = xy[head + 1]! - xy[tail + 1]!;
+    let dx = xy[head] - xy[tail];
+    let dy = xy[head + 1] - xy[tail + 1];
     const pull = (-2 * SPREAD) / (1 + SPREAD * (dx * dx + dy * dy));
     const px = limit(pull * dx) * rate;
     const py = limit(pull * dy) * rate;
-    xy[head]! += px;
-    xy[head + 1]! += py;
-    xy[tail]! -= px;
-    xy[tail + 1]! -= py;
+    xy[head] += px;
+    xy[head + 1] += py;
+    xy[tail] -= px;
+    xy[tail + 1] -= py;
     for (let n = 0; n < PUSHES; n++) {
       const other = Math.floor(rnd() * count) * 2;
       if (other === head) continue;
-      dx = xy[head]! - xy[other]!;
-      dy = xy[head + 1]! - xy[other + 1]!;
+      dx = xy[head] - xy[other];
+      dy = xy[head + 1] - xy[other + 1];
       const square = dx * dx + dy * dy;
       const push = 2 / ((0.001 + square) * (1 + SPREAD * square));
-      xy[head]! += limit(push * dx) * rate;
-      xy[head + 1]! += limit(push * dy) * rate;
+      xy[head] += limit(push * dx) * rate;
+      xy[head + 1] += limit(push * dy) * rate;
     }
   };
 
   for (let epoch = 0; epoch < options.epochs; epoch++) {
     const rate = options.rate * (1 - epoch / options.epochs);
     for (let l = 0; l < every.length; l++) {
-      if (due[l]! > epoch) continue;
-      due[l]! += every[l]!;
-      const a = links.a[l]! * 2;
-      const b = links.b[l]! * 2;
+      if (due[l] > epoch) continue;
+      due[l] += every[l];
+      const a = links.a[l] * 2;
+      const b = links.b[l] * 2;
       step(a, b, rate);
       step(b, a, rate);
     }

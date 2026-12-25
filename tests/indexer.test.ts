@@ -33,7 +33,7 @@ describe("a first scan", () => {
   test("computes every note and leaves an index another device can read", async () => {
     const { index, indexer } = await start();
     await indexer.scan();
-    expect(index.related("bread/Sourdough.md", 1)[0]!.path).toBe("bread/Rye.md");
+    expect(index.related("bread/Sourdough.md", 1)[0].path).toBe("bread/Rye.md");
     const reader = (await start()).index;
     expect(reader.related("bread/Sourdough.md", 4)).toEqual(index.related("bread/Sourdough.md", 4));
     expect(reader.get("run/run.md")!.generated).toBe(true);
@@ -117,7 +117,7 @@ describe("later scans", () => {
     const { index, indexer } = await start();
     expect(index.get("run/Shoes.md")).toBeUndefined();
     await indexer.scan();
-    expect(model.texts.every((t) => vault.paths().filter((p) => shardOf(p) === shardOf("run/Shoes.md")).some((p) => t.includes(p.split("/")[1]!.slice(0, -3))))).toBe(true);
+    expect(model.texts.every((t) => vault.paths().filter((p) => shardOf(p) === shardOf("run/Shoes.md")).some((p) => t.includes(p.split("/")[1].slice(0, -3))))).toBe(true);
     expect(index.get("run/Shoes.md")).toBeDefined();
   });
 });
@@ -147,8 +147,8 @@ describe("while Obsidian runs", () => {
     await indexer.scan();
     vault.notes.set("run/Shoes.md", "flour and water for the starter");
     await indexer.apply(["run/Shoes.md"]);
-    expect(index.related("run/Shoes.md", 1)[0]!.path).toMatch(/^bread/);
-    expect((await start()).index.related("run/Shoes.md", 1)[0]!.path).toMatch(/^bread/);
+    expect(index.related("run/Shoes.md", 1)[0].path).toMatch(/^bread/);
+    expect((await start()).index.related("run/Shoes.md", 1)[0].path).toMatch(/^bread/);
   });
 
   test("a renamed note keeps its vectors when only the folder changed", async () => {
@@ -217,7 +217,7 @@ describe("while Obsidian runs", () => {
     };
     await indexer.scan();
     await changed;
-    expect(index.related("run/Shoes.md", 1)[0]!.path).toMatch(/^bread/);
+    expect(index.related("run/Shoes.md", 1)[0].path).toMatch(/^bread/);
   });
 });
 
@@ -237,7 +237,7 @@ describe("when something goes wrong", () => {
     await expect(indexer.scan()).rejects.toThrow("damaged");
     model.error = undefined;
     await indexer.scan();
-    expect((await start()).index.related("bread/Sourdough.md", 1)[0]!.path).toBe("bread/Rye.md");
+    expect((await start()).index.related("bread/Sourdough.md", 1)[0].path).toBe("bread/Rye.md");
   });
 });
 
@@ -255,7 +255,7 @@ describe("a device that only reads", () => {
     disk.reads = [];
     expect(await store.refresh()).toBe(true);
     expect(disk.reads).toHaveLength(1);
-    expect(index.related("bread/Rye.md", 1)[0]!.path).toMatch(/^run/);
+    expect(index.related("bread/Rye.md", 1)[0].path).toMatch(/^run/);
   });
 
   test("keeps what it has when a new file arrives damaged", async () => {

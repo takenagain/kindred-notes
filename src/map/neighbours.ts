@@ -14,8 +14,8 @@ export function neighbours(vectors: Float32Array, count: number, wanted: number)
   const offer = (note: number, other: number, s: number): void => {
     const start = note * k;
     let at = start + k - 1;
-    if (s <= similarity[at]!) return;
-    for (; at > start && similarity[at - 1]! < s; at--) {
+    if (s <= similarity[at]) return;
+    for (; at > start && similarity[at - 1] < s; at--) {
       similarity[at] = similarity[at - 1]!;
       index[at] = index[at - 1]!;
     }
@@ -32,10 +32,10 @@ export function neighbours(vectors: Float32Array, count: number, wanted: number)
       let s2 = 0;
       let s3 = 0;
       for (let d = 0; d < DIMENSIONS; d += 4) {
-        s0 += vectors[a + d]! * vectors[b + d]!;
-        s1 += vectors[a + d + 1]! * vectors[b + d + 1]!;
-        s2 += vectors[a + d + 2]! * vectors[b + d + 2]!;
-        s3 += vectors[a + d + 3]! * vectors[b + d + 3]!;
+        s0 += vectors[a + d] * vectors[b + d];
+        s1 += vectors[a + d + 1] * vectors[b + d + 1];
+        s2 += vectors[a + d + 2] * vectors[b + d + 2];
+        s3 += vectors[a + d + 3] * vectors[b + d + 3];
       }
       const s = s0 + s1 + s2 + s3;
       offer(i, j, s);

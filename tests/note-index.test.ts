@@ -20,8 +20,8 @@ describe("related notes", () => {
   test("nearest first, without the note itself and without notes that have nothing in common with it", () => {
     const hits = index.related("bread/Sourdough.md", 10);
     expect(paths(hits)).toEqual(["bread/Rye.md", "bread/Oven.md"]);
-    expect(hits[0]!.score).toBeGreaterThan(hits[1]!.score);
-    expect(hits[0]!.score).toBeLessThanOrEqual(1);
+    expect(hits[0].score).toBeGreaterThan(hits[1].score);
+    expect(hits[0].score).toBeLessThanOrEqual(1);
   });
 
   test("link lists and notes without content are not listed", () => {

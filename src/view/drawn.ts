@@ -6,9 +6,9 @@
 export function groupsWithDots(notes: { group: number; subgroup: number }[], dots: ArrayLike<number>, onMap: ArrayLike<number>, groupCount: number): Uint8Array {
   const marked = new Uint8Array(groupCount);
   for (let i = 0; i < dots.length; i++) {
-    const node = dots[i]!;
+    const node = dots[i];
     if (!onMap[node]) continue; // a folder, theme or empty note is not on the map, so it has no group
-    const note = notes[node]!;
+    const note = notes[node];
     if (note.group >= 0) marked[note.group] = 1;
     if (note.subgroup >= 0) marked[note.subgroup] = 1;
   }

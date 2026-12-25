@@ -80,7 +80,7 @@ function sameMap(a: CurrentMap | undefined, b: CurrentMap | undefined): boolean 
     a.groups === b.groups &&
     a.notes.length === b.notes.length &&
     a.notes.every((n, i) => {
-      const m = b.notes[i]!;
+      const m = b.notes[i];
       return n.path === m.path && n.x === m.x && n.y === m.y && n.group === m.group && n.subgroup === m.subgroup;
     })
   );

@@ -31,14 +31,14 @@ function parseGroups(text: string): Term[][] {
   const n = text.length;
   let i = 0;
   while (i < n) {
-    if (/\s/.test(text[i]!)) {
+    if (/\s/.test(text[i])) {
       i++;
       continue;
     }
     let negate = false;
     if (text[i] === "-") {
       i++;
-      if (i >= n || /\s/.test(text[i]!)) continue; // a lone minus is nothing
+      if (i >= n || /\s/.test(text[i])) continue; // a lone minus is nothing
       negate = true;
     }
     let kind: Kind = "word";
@@ -56,7 +56,7 @@ function parseGroups(text: string): Term[][] {
       if (kind === "word") kind = "phrase";
     } else {
       let end = i;
-      while (end < n && !/\s/.test(text[end]!)) end++;
+      while (end < n && !/\s/.test(text[end])) end++;
       value = text.slice(i, end);
       i = end;
       if (kind === "word" && !negate && value === "OR") {
@@ -64,7 +64,7 @@ function parseGroups(text: string): Term[][] {
         continue;
       }
     }
-    groups[groups.length - 1]!.push({ kind, value, negate });
+    groups[groups.length - 1].push({ kind, value, negate });
   }
   return groups;
 }

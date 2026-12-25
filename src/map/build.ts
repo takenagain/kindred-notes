@@ -63,14 +63,14 @@ function split(count: number, links: Links, groups: Int32Array): Int32Array {
     const members: number[] = [];
     const place = new Map<number, number>();
     groups.forEach((x, i) => x === g && place.set(i, members.push(i) - 1));
-    const inside = [...links.a.keys()].filter((l) => groups[links.a[l]!] === g && groups[links.b[l]!] === g);
+    const inside = [...links.a.keys()].filter((l) => groups[links.a[l]] === g && groups[links.b[l]] === g);
     const own: Links = {
-      a: Int32Array.from(inside, (l) => place.get(links.a[l]!)!),
-      b: Int32Array.from(inside, (l) => place.get(links.b[l]!)!),
-      weight: Float32Array.from(inside, (l) => links.weight[l]!),
+      a: Int32Array.from(inside, (l) => place.get(links.a[l])!),
+      b: Int32Array.from(inside, (l) => place.get(links.b[l])!),
+      weight: Float32Array.from(inside, (l) => links.weight[l]),
     };
     const parts = members.length < 30 ? new Int32Array(members.length) : groupsNear(members.length, own, between(Math.round(members.length / 25), 2, 8), 5);
-    members.forEach((i, m) => (out[i] = next + parts[m]!));
+    members.forEach((i, m) => (out[i] = next + parts[m]));
     next += parts.reduce((m, p) => Math.max(m, p), 0) + 1;
   }
   return out;
@@ -78,7 +78,7 @@ function split(count: number, links: Links, groups: Int32Array): Int32Array {
 
 function place(input: MapInput, near: Neighbours, links: Links): { positions: Float32Array; unit: number } {
   const { count, vectors, positions: old, unit } = input;
-  const known = old ? Array.from({ length: count }, (_, i) => Number.isFinite(old[i * 2]!)) : [];
+  const known = old ? Array.from({ length: count }, (_, i) => Number.isFinite(old[i * 2])) : [];
   const enough = old !== null && unit > 0 && known.filter(Boolean).length > count / 2;
   let xy: Float32Array;
   if (enough) {
@@ -87,7 +87,7 @@ function place(input: MapInput, near: Neighbours, links: Links): { positions: Fl
     known.forEach((k, i) => {
       if (k) return;
       const around = [...near.index.subarray(i * near.k, (i + 1) * near.k)].filter((j) => known[j]).slice(0, 4);
-      for (const axis of [0, 1]) xy[i * 2 + axis] = around.length ? around.reduce((s, j) => s + xy[j * 2 + axis]!, 0) / around.length + 0.05 * (i % 3) : 0;
+      for (const axis of [0, 1]) xy[i * 2 + axis] = around.length ? around.reduce((s, j) => s + xy[j * 2 + axis], 0) / around.length + 0.05 * (i % 3) : 0;
     });
     xy = layout(count, links, xy, { epochs: 60, seed: 5, rate: 0.15 });
   } else {
@@ -100,7 +100,7 @@ function place(input: MapInput, near: Neighbours, links: Links): { positions: Fl
 function mainDirections(vectors: Float32Array, count: number): Float32Array {
   const D = DIMENSIONS;
   const mean = new Float32Array(D);
-  for (let i = 0; i < count * D; i++) mean[i % D]! += vectors[i]! / count;
+  for (let i = 0; i < count * D; i++) mean[i % D] += vectors[i] / count;
   const rnd = random(2);
   const found: Float32Array[] = [];
   const out = new Float32Array(count * 2);
@@ -111,13 +111,13 @@ function mainDirections(vectors: Float32Array, count: number): Float32Array {
       const next = new Float32Array(D);
       for (let i = 0; i < count; i++) {
         let s = 0;
-        for (let d = 0; d < D; d++) s += (vectors[i * D + d]! - mean[d]!) * direction[d]!;
+        for (let d = 0; d < D; d++) s += (vectors[i * D + d] - mean[d]) * direction[d];
         along[i] = s;
-        for (let d = 0; d < D; d++) next[d]! += s * (vectors[i * D + d]! - mean[d]!);
+        for (let d = 0; d < D; d++) next[d] += s * (vectors[i * D + d] - mean[d]);
       }
       for (const f of found) {
-        const s = next.reduce((sum, x, d) => sum + x * f[d]!, 0);
-        f.forEach((x, d) => (next[d]! -= s * x));
+        const s = next.reduce((sum, x, d) => sum + x * f[d], 0);
+        f.forEach((x, d) => (next[d] -= s * x));
       }
       const length = Math.hypot(...next) || 1;
       direction = next.map((x) => x / length);
@@ -134,7 +134,7 @@ function fit(xy: Float32Array, unit: number): { positions: Float32Array; unit: n
   const range = (axis: number): [low: number, high: number] => {
     let low = Infinity;
     let high = -Infinity;
-    for (let i = axis; i < xy.length; i += 2) [low, high] = [Math.min(low, xy[i]!), Math.max(high, xy[i]!)];
+    for (let i = axis; i < xy.length; i += 2) [low, high] = [Math.min(low, xy[i]), Math.max(high, xy[i])];
     return [low, high];
   };
   const [x, y] = [range(0), range(1)];
@@ -142,7 +142,7 @@ function fit(xy: Float32Array, unit: number): { positions: Float32Array; unit: n
   const stays = unit > 0 && [...x, ...y].every((p) => Math.abs(p * unit) <= SIZE / 2) && largest * unit > SIZE * 0.8;
   const scale = stays ? unit : SIZE / largest;
   const middle = stays ? [0, 0] : [(x[0] + x[1]) / 2, (y[0] + y[1]) / 2];
-  return { positions: xy.map((p, i) => between(Math.round((p - middle[i % 2]!) * scale + SIZE / 2), 0, SIZE)), unit: scale };
+  return { positions: xy.map((p, i) => between(Math.round((p - middle[i % 2]) * scale + SIZE / 2), 0, SIZE)), unit: scale };
 }
 
 function sideBySide(positions: Float32Array, groups: Int32Array): number[][] {
@@ -154,18 +154,18 @@ function sideBySide(positions: Float32Array, groups: Int32Array): number[][] {
     const close: [distance: number, note: number][] = [];
     for (let j = 0; j < count; j++) {
       if (j === i) continue;
-      const d = (positions[i * 2]! - positions[j * 2]!) ** 2 + (positions[i * 2 + 1]! - positions[j * 2 + 1]!) ** 2;
-      if (close.length < nearest || d < close[close.length - 1]![0]) {
+      const d = (positions[i * 2] - positions[j * 2]) ** 2 + (positions[i * 2 + 1] - positions[j * 2 + 1]) ** 2;
+      if (close.length < nearest || d < close[close.length - 1][0]) {
         close.push([d, j]);
         close.sort((a, b) => a[0] - b[0]);
         if (close.length > nearest) close.pop();
       }
     }
     for (const [, j] of close) {
-      const [a, b] = [groups[i]!, groups[j]!];
+      const [a, b] = [groups[i], groups[j]];
       if (a === b) continue;
-      touching[a]![b]!++;
-      touching[b]![a]!++;
+      touching[a][b]++;
+      touching[b][a]++;
     }
   }
   return touching;

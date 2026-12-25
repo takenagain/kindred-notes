@@ -21,7 +21,7 @@ describe("files with notes", () => {
     const file = encodeNotes(notes);
     expect(decodeNotes(file.slice(0, file.byteLength - 4))).toBeNull();
     expect(decodeNotes(new ArrayBuffer(0))).toBeNull();
-    expect(decodeNotes(new TextEncoder().encode("<html>not found</html>........").buffer as ArrayBuffer)).toBeNull();
+    expect(decodeNotes(new TextEncoder().encode("<html>not found</html>........").buffer)).toBeNull();
     new DataView(file).setUint32(4, FORMAT + 1, true);
     expect(decodeNotes(file)).toBeNull();
   });

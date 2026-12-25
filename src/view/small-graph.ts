@@ -49,7 +49,7 @@ export class SmallGraph {
     // With a mouse a click opens the note. A finger has no hover: the first tap shows the title, the second one opens.
     this.el.addEventListener("click", (event) => {
       const i = this.nearest(event, this.byFinger ? FINGER_REACH : MOUSE_REACH);
-      if (i >= 0 && (!this.byFinger || i === this.marked)) this.actions.open(this.data!.hits[i]!.path, event);
+      if (i >= 0 && (!this.byFinger || i === this.marked)) this.actions.open(this.data!.hits[i].path, event);
       else this.choose(i);
     });
   }
@@ -84,7 +84,7 @@ export class SmallGraph {
     const { box } = this;
     const { hits } = data;
     const centre = { x: box.width / 2, y: box.height / 2 };
-    this.points = arrange(hits.map((h) => h.score), (i, j) => data.likeness(hits[i]!.path, hits[j]!.path), box);
+    this.points = arrange(hits.map((h) => h.score), (i, j) => data.likeness(hits[i].path, hits[j].path), box);
 
     // The label is on the frame, not on the drawing: Obsidian's tooltip code runs a second after the mouse came in,
     // and it fails for an SVG that was replaced meanwhile.
@@ -93,7 +93,7 @@ export class SmallGraph {
     const at = (name: string, p: Point, r: number, cls: string, style = ""): SVGElement => svg.createSvg("circle", { cls: `${name} ${cls}`.trim(), attr: { cx: p.x, cy: p.y, r, style } });
     for (const p of this.points) svg.createSvg("line", { cls: "kindred-spoke", attr: { x1: centre.x, y1: centre.y, x2: p.x, y2: p.y } });
     at("kindred-centre", centre, 7, "");
-    this.marks = this.points.map((p, i) => at("kindred-mark", p, 5, "", colourStyle(data.colourOf(hits[i]!.path))));
+    this.marks = this.points.map((p, i) => at("kindred-mark", p, 5, "", colourStyle(data.colourOf(hits[i].path))));
 
     const titles = hits.map((h) => shorten(noteTitle(h.path), LONGEST_TITLE));
     const texts = titles.map((title) => svg.createSvg("text", { cls: "kindred-label" }, (el) => el.setText(title)));
@@ -131,7 +131,7 @@ export class SmallGraph {
     const hit = this.data?.hits[i];
     if (!hit) return this.tip.hide();
     this.marks[i]?.addClass("is-marked");
-    const p = this.points[i]!;
+    const p = this.points[i];
     if (p) this.tip.show(p.x, p.y, noteTitle(hit.path), [percent(hit.score), folderOf(hit.path)].filter(Boolean).join(" · "));
   }
 }

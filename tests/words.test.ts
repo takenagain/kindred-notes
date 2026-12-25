@@ -9,10 +9,10 @@ test("counts are packed as hash and count, sorted by hash", () => {
   const packed = countWords(["bread bread", "water"]);
   expect(packed).toHaveLength(2);
   expect([...packed]).toEqual([...packed].sort((a, b) => a - b));
-  expect([...packed]).toContain(packWord(wordHash(words("bread")[0]!), 2));
-  expect([...packed]).toContain(packWord(wordHash(words("water")[0]!), 1));
+  expect([...packed]).toContain(packWord(wordHash(words("bread")[0]), 2));
+  expect([...packed]).toContain(packWord(wordHash(words("water")[0]), 1));
 });
 
 test("a count does not run over its 8 bits", () => {
-  expect([...countWords(["bread ".repeat(1000)])]).toEqual([packWord(wordHash(words("bread")[0]!), 255)]);
+  expect([...countWords(["bread ".repeat(1000)])]).toEqual([packWord(wordHash(words("bread")[0]), 255)]);
 });

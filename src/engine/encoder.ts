@@ -42,7 +42,7 @@ export class Encoder {
     if (missing > 0) kernel.memory.grow(Math.ceil(missing / PAGE));
     new Uint8Array(kernel.memory.buffer).set(new Uint8Array(file), model);
 
-    const at = (name: string): number => model + header.parts[name]![0];
+    const at = (name: string): number => model + header.parts[name][0];
     const matrix = (name: string): number[] => [at(`${name}.weight`), at(`${name}.scale`), at(`${name}.bias`)];
     const norm = (name: string): number[] => [at(`${name}.weight`), at(`${name}.bias`)];
     const addresses = [at("words"), at("words.scale"), at("positions"), ...norm("norm"), ...matrix("out"), header.outputs, header.layers];

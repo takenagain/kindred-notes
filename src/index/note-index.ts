@@ -25,16 +25,16 @@ interface Ranking {
 
 function normalise(v: Float32Array): void {
   let sum = 0;
-  for (let i = 0; i < v.length; i++) sum += v[i]! * v[i]!;
+  for (let i = 0; i < v.length; i++) sum += v[i] * v[i];
   if (sum === 0) return;
   const f = 1 / Math.sqrt(sum);
-  for (let i = 0; i < v.length; i++) v[i]! *= f;
+  for (let i = 0; i < v.length; i++) v[i] *= f;
 }
 
 function dotBytes(a: Float32Array, b: Int8Array, offset: number): number {
   let sum = 0;
   for (let i = 0; i < DIMENSIONS; i += 4) {
-    sum += a[i]! * b[offset + i]! + a[i + 1]! * b[offset + i + 1]! + a[i + 2]! * b[offset + i + 2]! + a[i + 3]! * b[offset + i + 3]!;
+    sum += a[i] * b[offset + i] + a[i + 1] * b[offset + i + 1] + a[i + 2] * b[offset + i + 2] + a[i + 3] * b[offset + i + 3];
   }
   return sum / 127;
 }
@@ -43,9 +43,9 @@ function dotBytes(a: Float32Array, b: Int8Array, offset: number): number {
 function sumOfSections(note: NoteEntry, out: Float32Array): void {
   out.fill(0);
   for (let s = 0; s < note.lines.length; s++) {
-    const weight = Math.max(note.weights[s]!, 1);
+    const weight = Math.max(note.weights[s], 1);
     const offset = s * DIMENSIONS;
-    for (let i = 0; i < DIMENSIONS; i++) out[i]! += weight * note.vectors[offset + i]!;
+    for (let i = 0; i < DIMENSIONS; i++) out[i] += weight * note.vectors[offset + i];
   }
   normalise(out);
 }
@@ -54,10 +54,10 @@ function sumOfSections(note: NoteEntry, out: Float32Array): void {
 export function best(scores: Float32Array, n: number): number[] {
   const top: number[] = [];
   for (let i = 0; i < scores.length; i++) {
-    const s = scores[i]!;
-    if (s === -Infinity || (top.length === n && s <= scores[top[n - 1]!]!)) continue;
+    const s = scores[i];
+    if (s === -Infinity || (top.length === n && s <= scores[top[n - 1]])) continue;
     let at = top.length;
-    while (at > 0 && scores[top[at - 1]!]! < s) at--;
+    while (at > 0 && scores[top[at - 1]] < s) at--;
     top.splice(at, 0, i);
     if (top.length > n) top.pop();
   }
@@ -147,7 +147,7 @@ export class NoteIndex {
     const mean = new Float32Array(DIMENSIONS);
     for (const path of new Set(paths)) {
       const n = r.places.get(path);
-      if (n !== undefined) for (let i = 0; i < DIMENSIONS; i++) mean[i]! += r.vectors[n * DIMENSIONS + i]!;
+      if (n !== undefined) for (let i = 0; i < DIMENSIONS; i++) mean[i] += r.vectors[n * DIMENSIONS + i];
     }
     normalise(mean);
     return this.nearest(mean, mean, limit, (path) => !own.has(path) && accept(path));
@@ -158,15 +158,15 @@ export class NoteIndex {
     const r = this.rank();
     const scores = new Float32Array(r.notes.length);
     for (let n = 0; n < scores.length; n++) {
-      if (!accept(r.notes[n]!.path)) {
+      if (!accept(r.notes[n].path)) {
         scores[n] = -Infinity;
         continue;
       }
       let sum = 0;
-      for (let i = 0, o = n * DIMENSIONS; i < DIMENSIONS; i++) sum += vector[i]! * r.vectors[o + i]!;
+      for (let i = 0, o = n * DIMENSIONS; i < DIMENSIONS; i++) sum += vector[i] * r.vectors[o + i];
       scores[n] = sum > 0 ? sum : -Infinity; // 0 and less: nothing in common
     }
-    return best(scores, limit).map((n) => this.hit(r.notes[n]!, scores[n]!, content));
+    return best(scores, limit).map((n) => this.hit(r.notes[n], scores[n], content));
   }
 
   // How alike two notes are, 1 at most. 0 if one of them cannot be found.
@@ -175,7 +175,7 @@ export class NoteIndex {
     const [i, j] = [places.get(a), places.get(b)];
     if (i === undefined || j === undefined) return 0;
     let sum = 0;
-    for (let d = 0; d < DIMENSIONS; d++) sum += vectors[i * DIMENSIONS + d]! * vectors[j * DIMENSIONS + d]!;
+    for (let d = 0; d < DIMENSIONS; d++) sum += vectors[i * DIMENSIONS + d] * vectors[j * DIMENSIONS + d];
     return sum;
   }
 
@@ -191,9 +191,9 @@ export class NoteIndex {
       if (!accepted[n]) return;
       let similarity = -1;
       for (let s = 0; s < note.lines.length; s++) similarity = Math.max(similarity, dotBytes(question, note.vectors, s * DIMENSIONS));
-      scores[n] = similarity + (top > 0 ? (WORD_WEIGHT * byWords[n]!) / top : 0);
+      scores[n] = similarity + (top > 0 ? (WORD_WEIGHT * byWords[n]) / top : 0);
     });
-    return best(scores, limit).map((n) => this.hit(r.notes[n]!, scores[n]!, question));
+    return best(scores, limit).map((n) => this.hit(r.notes[n], scores[n], question));
   }
 
   private hit(note: NoteEntry, score: number, vector: Float32Array): Hit {
@@ -203,7 +203,7 @@ export class NoteIndex {
       const d = dotBytes(vector, note.vectors, s * DIMENSIONS);
       if (d > highest) [highest, section] = [d, s];
     }
-    return { path: note.path, score: Math.min(1, Math.max(0, score)), section, line: note.lines[section]! };
+    return { path: note.path, score: Math.min(1, Math.max(0, score)), section, line: note.lines[section] };
   }
 
   // BM25 with one document per note.
@@ -215,7 +215,7 @@ export class NoteIndex {
       if (having === 0) continue;
       const rarity = Math.log(1 + (r.notes.length - having + 0.5) / (having + 0.5));
       counts.forEach((c, n) => {
-        if (c > 0) scores[n]! += (rarity * c * 2.2) / (c + 1.2 * (0.25 + (0.75 * r.lengths[n]!) / r.averageWords));
+        if (c > 0) scores[n] += (rarity * c * 2.2) / (c + 1.2 * (0.25 + (0.75 * r.lengths[n]) / r.averageWords));
       });
     }
     return scores;
@@ -224,7 +224,7 @@ export class NoteIndex {
   private content(entry: NoteEntry, r: Ranking): Float32Array {
     const v = new Float32Array(DIMENSIONS);
     sumOfSections(entry, v);
-    for (let i = 0; i < DIMENSIONS; i++) v[i]! -= r.mean[i]!;
+    for (let i = 0; i < DIMENSIONS; i++) v[i] -= r.mean[i];
     normalise(v);
     return v;
   }
@@ -232,9 +232,9 @@ export class NoteIndex {
   private withFolder(content: Float32Array, path: string, r: Ranking, weight = FOLDER_WEIGHT): Float32Array {
     const folder = this.folders.get(folderText(path));
     if (!folder) return content;
-    const f = Float32Array.from(folder, (x, i) => x / 127 - r.folderMean[i]!);
+    const f = Float32Array.from(folder, (x, i) => x / 127 - r.folderMean[i]);
     normalise(f);
-    const v = content.map((x, i) => x + weight * f[i]!);
+    const v = content.map((x, i) => x + weight * f[i]);
     normalise(v);
     return v;
   }
@@ -260,15 +260,15 @@ export class NoteIndex {
       sumOfSections(note, row(n));
       const folder = this.folders.get(folderText(note.path));
       for (let i = 0; i < DIMENSIONS; i++) {
-        mean[i]! += vectors[n * DIMENSIONS + i]! / notes.length;
-        if (folder) folderMean[i]! += folder[i]! / 127 / notes.length;
+        mean[i] += vectors[n * DIMENSIONS + i] / notes.length;
+        if (folder) folderMean[i] += folder[i] / 127 / notes.length;
       }
     });
     // With few notes the mean says more about those notes than about what all texts have in common, so it counts less.
     const trust = notes.length / (notes.length + 20);
     for (let i = 0; i < DIMENSIONS; i++) {
-      mean[i]! *= trust;
-      folderMean[i]! *= trust;
+      mean[i] *= trust;
+      folderMean[i] *= trust;
     }
     notes.forEach((note, n) => row(n).set(this.withFolder(this.content(note, r), note.path, r)));
     r.averageWords = Math.max(1, r.lengths.reduce((a, b) => a + b, 0) / Math.max(1, notes.length));
@@ -283,8 +283,8 @@ function countOf(packed: Uint32Array, hash: number): number {
   let high = packed.length;
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (packed[middle]! >>> 8 < hash) low = middle + 1;
+    if (packed[middle] >>> 8 < hash) low = middle + 1;
     else high = middle;
   }
-  return low < packed.length && packed[low]! >>> 8 === hash ? packed[low]! & 255 : 0;
+  return low < packed.length && packed[low] >>> 8 === hash ? packed[low] & 255 : 0;
 }

@@ -101,7 +101,7 @@ describe("layout", () => {
     let c = 0;
     for (let i = 0; i < 150; i++) {
       for (let j = i + 1; j < 150; j++) {
-        const d = Math.hypot(xy[i * 2]! - xy[j * 2]!, xy[i * 2 + 1]! - xy[j * 2 + 1]!);
+        const d = Math.hypot(xy[i * 2] - xy[j * 2], xy[i * 2 + 1] - xy[j * 2 + 1]);
         if (truth[i] === truth[j]) [within, w] = [within + d, w + 1];
         else [across, c] = [across + d, c + 1];
       }
@@ -115,7 +115,7 @@ describe("layout", () => {
     const plain = linksFrom(near, 20);
     const weight = (links: ReturnType<typeof linksFrom>, a: number, b: number) => {
       const l = [...links.a.keys()].find((k) => links.a[k] === a && links.b[k] === b);
-      return l === undefined ? 0 : links.weight[l]!;
+      return l === undefined ? 0 : links.weight[l];
     };
     const withLink = linksFrom(near, 20, [[0, 15]]);
     expect(weight(plain, 0, 15)).toBe(0);
@@ -128,9 +128,9 @@ describe("layout", () => {
     const pairs: [number, number][] = Array.from({ length: 40 }, (_, i) => [i, 50 + ((i * 7) % 100)] as [number, number]).filter(([a, b]) => truth[a] !== truth[b]);
     const distances = (links: [number, number][]): number[] => {
       const map = buildMap({ count: 150, vectors, positions: null, unit: 0, links });
-      return pairs.map(([a, b]) => Math.hypot(map.positions[a * 2]! - map.positions[b * 2]!, map.positions[a * 2 + 1]! - map.positions[b * 2 + 1]!));
+      return pairs.map(([a, b]) => Math.hypot(map.positions[a * 2] - map.positions[b * 2], map.positions[a * 2 + 1] - map.positions[b * 2 + 1]));
     };
-    const median = (x: number[]): number => [...x].sort((p, q) => p - q)[Math.floor(x.length / 2)]!;
+    const median = (x: number[]): number => [...x].sort((p, q) => p - q)[Math.floor(x.length / 2)];
     expect(median(distances(pairs))).toBeLessThan(median(distances([])) * 0.7);
   });
 
@@ -156,7 +156,7 @@ describe("the whole map", () => {
     const parent = new Map<number, number>();
     map.subgroups.forEach((s, i) => {
       if (parent.has(s)) expect(parent.get(s)).toBe(map.groups[i]);
-      parent.set(s, map.groups[i]!);
+      parent.set(s, map.groups[i]);
     });
   });
 
@@ -167,9 +167,9 @@ describe("the whole map", () => {
     old[11] = NaN; // a new note
     const second = buildMap({ count: 300, vectors, positions: old, unit: first.unit, links: [] });
     let moved = 0;
-    for (let i = 0; i < 300; i++) if (i !== 5) moved += Math.hypot(second.positions[i * 2]! - old[i * 2]!, second.positions[i * 2 + 1]! - old[i * 2 + 1]!) / 299;
+    for (let i = 0; i < 300; i++) if (i !== 5) moved += Math.hypot(second.positions[i * 2] - old[i * 2], second.positions[i * 2 + 1] - old[i * 2 + 1]) / 299;
     expect(moved).toBeLessThan(1200);
-    expect(Number.isFinite(second.positions[10]!)).toBe(true);
+    expect(Number.isFinite(second.positions[10])).toBe(true);
   });
 
   test("very small vaults", () => {
@@ -185,7 +185,7 @@ describe("colours", () => {
   test("groups side by side get colours that are easy to tell apart", () => {
     const touching = Array.from({ length: 12 }, (_, i) => Array.from({ length: 12 }, (_, j) => (Math.abs(i - j) === 1 ? 1 : 0)));
     const colours = chooseColours(touching, []);
-    for (let i = 1; i < 12; i++) expect(areApart(colours[i - 1]!, colours[i]!)).toBe(true);
+    for (let i = 1; i < 12; i++) expect(areApart(colours[i - 1], colours[i])).toBe(true);
   });
 
   test("the colours are used evenly, even if a few stray notes of every group lie among the others", () => {
@@ -207,7 +207,7 @@ describe("colours", () => {
     const colours = chooseColours(touching, []);
     const uses = Array.from({ length: COLOURS }, (_, c) => colours.filter((x) => x === c).length);
     expect(uses.every((n) => n === 1 || n === 2)).toBe(true);
-    touching.forEach((row, i) => row.forEach((n, j) => n > 40 && expect(areApart(colours[i]!, colours[j]!)).toBe(true)));
+    touching.forEach((row, i) => row.forEach((n, j) => n > 40 && expect(areApart(colours[i], colours[j])).toBe(true)));
   });
 
   test("a group keeps the colour it had", () => {
@@ -233,9 +233,9 @@ describe("names", () => {
       namer.add([1], `Marathon week ${i}`, "", `the long run and the training plan for running shoes ${i}`);
     }
     const [bread, run] = namesFrom(namer, 2, 2);
-    expect(bread!.toLowerCase()).toContain("sourdough");
-    expect(run!.toLowerCase()).toContain("marathon");
-    expect(bread!.toLowerCase()).not.toMatch(/\bthe\b|marathon/);
+    expect(bread.toLowerCase()).toContain("sourdough");
+    expect(run.toLowerCase()).toContain("marathon");
+    expect(bread.toLowerCase()).not.toMatch(/\bthe\b|marathon/);
   });
 
   test("keep the usual spelling and do not repeat a word", () => {
@@ -246,7 +246,7 @@ describe("names", () => {
     }
     const [name] = namesFrom(namer, 2, 2);
     expect(name).toContain("AI");
-    expect(name!.toLowerCase().match(/agent/g)).toHaveLength(1);
+    expect(name.toLowerCase().match(/agent/g)).toHaveLength(1);
   });
 
   test("a part of a group is named after what sets it apart inside the group", () => {
@@ -271,9 +271,9 @@ describe("names", () => {
     }
     const [diary, meals, garage] = namesFrom(namer, 3, 3);
     expect(diary).toBe("Diary");
-    expect(meals!.toLowerCase()).toContain("meal prep");
-    expect(meals!.toLowerCase()).not.toContain("home");
-    expect(garage!.toLowerCase()).toContain("garage");
+    expect(meals.toLowerCase()).toContain("meal prep");
+    expect(meals.toLowerCase()).not.toContain("home");
+    expect(garage.toLowerCase()).toContain("garage");
   });
 
   test("use the form that most notes have, not the one repeated most in a single note", () => {
@@ -298,7 +298,7 @@ describe("names", () => {
 
   test("prefer a word that fits the notes over one that is only used more often", () => {
     const fits = { Inaccuracies: 0.05, AI: 0.4, model: 0.3 } as Record<string, number>;
-    const ranked = rankWords([word("Inaccuracies", 1), word("AI", 0.6), word("model", 0.5)], (w) => fits[w.form]!, () => false);
+    const ranked = rankWords([word("Inaccuracies", 1), word("AI", 0.6), word("model", 0.5)], (w) => fits[w.form], () => false);
     expect(toNames([ranked], 3)).toEqual(["AI, model"]);
   });
 

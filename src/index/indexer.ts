@@ -208,7 +208,7 @@ async function together<T>(atOnce: number, items: T[], task: (item: T) => Promis
     Array.from({ length: Math.min(atOnce, items.length) }, async () => {
       while (next < items.length && !failed) {
         try {
-          await task(items[next++]!);
+          await task(items[next++]);
         } catch (e) {
           failed = true;
           throw e;

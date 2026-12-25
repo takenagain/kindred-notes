@@ -90,7 +90,8 @@ export class MapView extends ItemView {
     el.addClass("kindred-map");
     this.options = { ...this.plugin.settings.graph };
     this.canvas = el.createEl("canvas", { attr: { tabindex: "0", role: "img", "aria-label": CANVAS_LABEL } });
-    this.canvas.style.touchAction = "none"; // Obsidian looks for this too: without it a swipe opens a side bar
+    // Obsidian looks for this too: without it a swipe opens a side bar.
+    this.canvas.style.touchAction = "none";
     this.picture = new MapPicture(this.canvas);
     this.addControls(el);
     this.message = el.createDiv({ cls: "kindred-map-message" });
@@ -298,7 +299,7 @@ export class MapView extends ItemView {
     const { view } = this.scene;
     const found = this.nodesOf(paths);
     const { left, top, right, bottom } = this.camera.visible();
-    if (found.some((n) => view.x[n]! < left || view.x[n]! > right || view.y[n]! < top || view.y[n]! > bottom)) this.glideTo(areaOf(view, found));
+    if (found.some((n) => view.x[n] < left || view.x[n] > right || view.y[n] < top || view.y[n] > bottom)) this.glideTo(areaOf(view, found));
   }
 
   // The hovered or tapped note. Its lines and neighbours stay; the others step back.

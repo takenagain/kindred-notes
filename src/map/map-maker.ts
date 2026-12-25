@@ -65,7 +65,7 @@ export class MapMaker {
 
     const count = made.groups.reduce((m, g) => Math.max(m, g), -1) + 1;
     const parents = new Array<number>(count).fill(-1);
-    const place = paths.map((_p, i) => count + made.subgroups[i]!);
+    const place = paths.map((_p, i) => count + made.subgroups[i]);
     place.forEach((s, i) => (parents[s] = made.groups[i]!));
     const namer = new Namer(parents);
     for (const [i, path] of paths.entries()) {
@@ -73,35 +73,35 @@ export class MapMaker {
       const note = prepareNote(path, text, store.repeated);
       const title = noteTitle(path);
       const words = titleWords(title);
-      namer.add([made.groups[i]!, place[i]!], title, path.slice(0, Math.max(0, path.lastIndexOf("/"))), note.inputs.map((input) => (input.startsWith(words) ? input.slice(words.length) : input)).join("\n"));
+      namer.add([made.groups[i], place[i]], title, path.slice(0, Math.max(0, path.lastIndexOf("/"))), note.inputs.map((input) => (input.startsWith(words) ? input.slice(words.length) : input)).join("\n"));
       if (i % 40 === 39) await pause();
     }
     const members = parents.map(() => [] as number[]);
     paths.forEach((_p, i) => {
-      members[made.groups[i]!]!.push(i);
-      members[place[i]!]!.push(i);
+      members[made.groups[i]].push(i);
+      members[place[i]].push(i);
     });
     const names = await this.chooseNames(namer, parents, members, vectors);
 
     const oldGroups = new Map(old?.notes.map((n) => [n[0], n[3]]));
-    const colours = chooseColours(made.touching.slice(0, count), matchGroups(paths, made.groups, oldGroups).map((g) => (g === undefined ? undefined : old!.groups[g]!.colour)));
+    const colours = chooseColours(made.touching.slice(0, count), matchGroups(paths, made.groups, oldGroups).map((g) => (g === undefined ? undefined : old!.groups[g].colour)));
     const middle = (list: number[], axis: number): number => {
-      const sorted = list.map((i) => made.positions[i * 2 + axis]!).sort((a, b) => a - b);
-      return sorted[Math.floor(sorted.length / 2)]!;
+      const sorted = list.map((i) => made.positions[i * 2 + axis]).sort((a, b) => a - b);
+      return sorted[Math.floor(sorted.length / 2)];
     };
     const groups: StoredGroup[] = parents.map((parent, g) => ({
-      name: names[g]!,
+      name: names[g],
       parent,
-      colour: colours[parent >= 0 ? parent : g]!,
-      x: middle(members[g]!, 0),
-      y: middle(members[g]!, 1),
-      size: members[g]!.length,
+      colour: colours[parent >= 0 ? parent : g],
+      x: middle(members[g], 0),
+      y: middle(members[g], 1),
+      size: members[g].length,
     }));
     const map: StoredMap = {
       format: MAP_FORMAT,
       made: new Date().toISOString(),
       unit: made.unit,
-      notes: paths.map((p, i) => [p, made.positions[i * 2]!, made.positions[i * 2 + 1]!, made.groups[i]!, place[i]!]),
+      notes: paths.map((p, i) => [p, made.positions[i * 2], made.positions[i * 2 + 1], made.groups[i], place[i]]),
       groups,
     };
     await store.saveMap(map);
@@ -121,7 +121,7 @@ export class MapMaker {
         const near = index.relatedTo(index.get(path)!, 3, (p) => placed.has(p)).map((h) => placed.get(h.path)!);
         if (near.length === 0) continue;
         const mean = (axis: "x" | "y"): number => near.reduce((s, n) => s + n[axis], 0) / near.length;
-        notes.push({ path, x: mean("x"), y: mean("y"), group: near[0]!.group, subgroup: near[0]!.subgroup });
+        notes.push({ path, x: mean("x"), y: mean("y"), group: near[0].group, subgroup: near[0].subgroup });
       }
     }
     return { notes, groups: map.groups };
@@ -137,7 +137,7 @@ export class MapMaker {
     const meanings = new Map(
       forms.map((form, i) => {
         const start = (i % TEXTS_AT_ONCE) * DIMENSIONS;
-        return [form, Float32Array.from(found[Math.floor(i / TEXTS_AT_ONCE)]!.subarray(start, start + DIMENSIONS), (x) => x / 127)];
+        return [form, Float32Array.from(found[Math.floor(i / TEXTS_AT_ONCE)].subarray(start, start + DIMENSIONS), (x) => x / 127)];
       }),
     );
     const meaning = (word: Word): Float32Array => meanings.get(word.form)!;
@@ -146,17 +146,17 @@ export class MapMaker {
     const everything = sumOf(vectors, [...Array(vectors.length / DIMENSIONS).keys()]);
     const names = toNames(
       lists.map((words, g) => {
-        const parent = parents[g]!;
-        const [inside, around] = [sums[g]!, parent >= 0 ? sums[parent]! : everything];
-        const size = members[g]!.length;
-        const others = (parent >= 0 ? members[parent]!.length : vectors.length / DIMENSIONS) - size;
-        const direction = inside.map((x, d) => x / size - (others > 0 ? (around[d]! - x) / others : 0));
+        const parent = parents[g];
+        const [inside, around] = [sums[g], parent >= 0 ? sums[parent] : everything];
+        const size = members[g].length;
+        const others = (parent >= 0 ? members[parent].length : vectors.length / DIMENSIONS) - size;
+        const direction = inside.map((x, d) => x / size - (others > 0 ? (around[d] - x) / others : 0));
         return rankWords(words, (word) => dot(meaning(word), direction), (a, b) => dot(meaning(a), meaning(b)) > SAME);
       }),
       WORDS_PER_NAME,
     );
     // A group that is not divided has one part, which is the same thing.
-    return names.map((name, g) => (parents[g]! >= 0 && members[parents[g]!]!.length === members[g]!.length ? names[parents[g]!]! : name));
+    return names.map((name, g) => (parents[g] >= 0 && members[parents[g]].length === members[g].length ? names[parents[g]] : name));
   }
 
   private paths(): string[] {
@@ -183,8 +183,8 @@ function linkedPairs(paths: string[], links: Iterable<{ from: string; to: string
 
 function sumOf(vectors: Float32Array, notes: number[]): Float32Array {
   const sum = new Float32Array(DIMENSIONS);
-  for (const i of notes) for (let d = 0; d < DIMENSIONS; d++) sum[d]! += vectors[i * DIMENSIONS + d]!;
+  for (const i of notes) for (let d = 0; d < DIMENSIONS; d++) sum[d] += vectors[i * DIMENSIONS + d];
   return sum;
 }
 
-const dot = (a: Float32Array, b: Float32Array): number => a.reduce((sum, x, d) => sum + x * b[d]!, 0);
+const dot = (a: Float32Array, b: Float32Array): number => a.reduce((sum, x, d) => sum + x * b[d], 0);

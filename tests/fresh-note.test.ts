@@ -38,7 +38,7 @@ test("a changed note is computed in memory, the index stays as it is", async () 
   vault.notes.set("a/Bread.md", "a long run");
   const before = index.get("a/Bread.md");
   const entry = await fresh.entry("a/Bread.md");
-  expect(index.relatedTo(entry!, 1)[0]!.path).toBe("b/Run.md");
+  expect(index.relatedTo(entry!, 1)[0].path).toBe("b/Run.md");
   expect(index.get("a/Bread.md")).toBe(before);
 });
 

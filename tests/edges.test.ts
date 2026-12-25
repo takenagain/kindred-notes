@@ -38,7 +38,7 @@ const sorted = (edges: GraphEdges): GraphEdges => ({
 });
 
 function randomEdges(next: () => number, notes: string[]): GraphEdges {
-  const pick = (): string => notes[Math.floor(next() * notes.length)]!;
+  const pick = (): string => notes[Math.floor(next() * notes.length)];
   const links: GraphEdges["links"] = [];
   const pairs = new Set<string>();
   for (let i = Math.floor(next() * 8); i > 0; i--) {
@@ -122,7 +122,7 @@ describe("the table of links and similar notes", () => {
 
   test("damaged files are refused", () => {
     const notes = pool(5);
-    const file = encodeEdges({ links: [{ from: notes[0]!, to: notes[1]!, count: 2 }], similar: [{ a: notes[2]!, b: notes[3]!, score: 0.6 }] });
+    const file = encodeEdges({ links: [{ from: notes[0], to: notes[1], count: 2 }], similar: [{ a: notes[2], b: notes[3], score: 0.6 }] });
     const bytes = new Uint8Array(file);
     const copy = (change: (b: Uint8Array) => void): ArrayBuffer => {
       const b = bytes.slice();
@@ -141,7 +141,7 @@ describe("the table of links and similar notes", () => {
 
   test("a flipped byte inside the body is refused, wherever it is", () => {
     const notes = pool(5);
-    const file = encodeEdges({ links: [{ from: notes[0]!, to: notes[1]!, count: 2 }], similar: [{ a: notes[2]!, b: notes[3]!, score: 0.6 }] });
+    const file = encodeEdges({ links: [{ from: notes[0], to: notes[1], count: 2 }], similar: [{ a: notes[2], b: notes[3], score: 0.6 }] });
     for (let at = 12; at < file.byteLength; at++) {
       const bytes = new Uint8Array(file).slice();
       bytes[at] ^= 0x01;
@@ -220,11 +220,11 @@ describe("the scores in the table are the scores of the panel", () => {
       const hits = index.relatedTo(index.get(path)!, SIMILAR_PER_NOTE, accept);
       const row: [string, number][] = [];
       for (let n = 0; n < near.k; n++) {
-        const j = near.index[i * near.k + n]!;
-        if (j >= 0 && near.similarity[i * near.k + n]! > 0) row.push([listed[j]!, near.similarity[i * near.k + n]!]);
+        const j = near.index[i * near.k + n];
+        if (j >= 0 && near.similarity[i * near.k + n] > 0) row.push([listed[j], near.similarity[i * near.k + n]]);
       }
       expect(row.map(([p]) => p)).toEqual(hits.map((h) => h.path));
-      row.forEach(([, s], k) => expect(s).toBeCloseTo(hits[k]!.score, 5));
+      row.forEach(([, s], k) => expect(s).toBeCloseTo(hits[k].score, 5));
     });
     expect(similarOf(listed, near).length).toBeGreaterThan(0);
   });
@@ -232,7 +232,7 @@ describe("the scores in the table are the scores of the panel", () => {
 
 // A mix of two vectors, of length 1.
 function mix(a: Float32Array, b: Float32Array): Float32Array {
-  const v = a.map((x, i) => x + b[i]!);
+  const v = a.map((x, i) => x + b[i]);
   const length = Math.hypot(...v);
   return v.map((x) => x / length);
 }

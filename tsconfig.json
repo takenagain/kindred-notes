@@ -1,6 +1,5 @@
 {
   "compilerOptions": {
-    "baseUrl": ".",
     "inlineSourceMap": false,
     "inlineSources": false,
     "module": "ESNext",

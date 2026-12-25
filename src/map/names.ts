@@ -86,7 +86,7 @@ export class Namer {
         seen.add(key);
         found.set(key, Math.max(found.get(key) ?? 0, weight));
         let forms = this.forms.get(key);
-        if (!forms) this.forms.set(key, (forms = new Map()));
+        if (!forms) this.forms.set(key, (forms = new Map<string, number>()));
         forms.set(form, (forms.get(form) ?? 0) + weight);
       }
     };
@@ -96,32 +96,32 @@ export class Namer {
     this.notes++;
     for (const [key, weight] of found) this.all.set(key, (this.all.get(key) ?? 0) + weight);
     for (const g of groups) {
-      this.sizes[g]!++;
-      for (const [key, weight] of found) this.counts[g]!.set(key, (this.counts[g]!.get(key) ?? 0) + weight);
+      this.sizes[g]++;
+      for (const [key, weight] of found) this.counts[g].set(key, (this.counts[g].get(key) ?? 0) + weight);
     }
   }
 
   // The words that tell a group from the notes around it, best first.
   words(group: number, most: number): Word[] {
-    const parent = this.parents[group]!;
-    const around = parent >= 0 ? this.counts[parent]! : this.all;
-    const size = this.sizes[group]!;
-    const others = (parent >= 0 ? this.sizes[parent]! : this.notes) - size;
+    const parent = this.parents[group];
+    const around = parent >= 0 ? this.counts[parent] : this.all;
+    const size = this.sizes[group];
+    const others = (parent >= 0 ? this.sizes[parent] : this.notes) - size;
     const score = (key: string, n: number): number => {
       const inside = n / size;
       const outside = ((around.get(key) ?? n) - n + 0.3) / (others + 1);
       return inside * Math.log(inside / outside);
     };
     const enough = Math.min(2, size) * TEXT;
-    const found = [...this.counts[group]!].flatMap(([key, n]) => (n >= enough ? [{ key, score: score(key, n) }] : [])).filter((w) => w.score > 0);
+    const found = [...this.counts[group]].flatMap(([key, n]) => (n >= enough ? [{ key, score: score(key, n) }] : [])).filter((w) => w.score > 0);
     // Of words that are equally common, a pair says more than one of its halves.
     const pair = (key: string): number => (key.includes(" ") ? 1 : 0);
     found.sort((a, b) => b.score - a.score || pair(b.key) - pair(a.key) || (a.key < b.key ? -1 : 1));
-    return found.slice(0, most).map((w) => ({ key: w.key, form: this.formOf(w.key), weight: w.score / found[0]!.score }));
+    return found.slice(0, most).map((w) => ({ key: w.key, form: this.formOf(w.key), weight: w.score / found[0].score }));
   }
 
   private formOf(key: string): string {
-    return [...this.forms.get(key)!].sort((a, b) => b[1] - a[1])[0]![0];
+    return [...this.forms.get(key)!].sort((a, b) => b[1] - a[1])[0][0];
   }
 }
 
@@ -135,7 +135,7 @@ export interface Choice {
 export function rankWords(words: Word[], fits: (word: Word) => number, alike: (a: Word, b: Word) => boolean): Choice[] {
   const fit = words.map(fits);
   const best = fit.reduce((most, f) => Math.max(most, f), 0);
-  const ranked = words.map((word, i) => ({ word, value: word.weight * (best > 0 ? fit[i]! / best : 1) })).filter((w) => w.value > 0);
+  const ranked = words.map((word, i) => ({ word, value: word.weight * (best > 0 ? fit[i] / best : 1) })).filter((w) => w.value > 0);
   ranked.sort((a, b) => b.value - a.value);
   const chosen: typeof ranked = [];
   for (const next of ranked) {
@@ -153,7 +153,7 @@ export function toNames(lists: Choice[][], wanted: number): string[] {
       const text = list.slice(0, count).map((w) => w.form).join(", ") || "Notes";
       return text.charAt(0).toUpperCase() + text.slice(1);
     };
-    const good = Math.min(wanted, list.filter((w) => w.value >= list[0]!.value * WEAKEST).length);
+    const good = Math.min(wanted, list.filter((w) => w.value >= list[0].value * WEAKEST).length);
     let name = write(good);
     for (let count = good + 1; used.has(name) && count <= list.length; count++) name = write(count);
     const base = write(good);

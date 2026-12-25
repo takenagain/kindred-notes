@@ -73,7 +73,7 @@ export function readLines(markdown: string): NoteText {
   if (front) {
     skipped = newlines(front[0]).length;
     body = markdown.slice(front[0].length);
-    if (front[1]!.includes("excalidraw-plugin")) {
+    if (front[1].includes("excalidraw-plugin")) {
       const drawing = DRAWING_TEXT.exec(body)?.[1] ?? "";
       const lines = drawing.split("\n").map((l) => ({ line: 0, level: 0, text: clean(l.replace(/ \^\w{8}\s*$/, "")) }));
       return { lines, generated: false };
@@ -86,7 +86,7 @@ export function readLines(markdown: string): NoteText {
     .split(/\r?\n/)
     .map((raw, i) => {
       const heading = /^(#{1,6})\s+(.*)$/.exec(raw);
-      return { line: i + skipped, level: heading ? heading[1]!.length : 0, text: clean(heading ? heading[2]! : raw) };
+      return { line: i + skipped, level: heading ? heading[1].length : 0, text: clean(heading ? heading[2] : raw) };
     });
   return { lines, generated: own.length !== body.length && lines.every((l) => !l.text) };
 }

@@ -38,7 +38,7 @@ export function prepareNote(path: string, note: string | NoteText, repeated: Rea
 
 // One number for the text of a section, the same in every note.
 export function sectionKey(hashes: Uint32Array, section: number): number {
-  return hashes[section * 2]! * 0x200000 + (hashes[section * 2 + 1]! & 0x1fffff);
+  return hashes[section * 2] * 0x200000 + (hashes[section * 2 + 1] & 0x1fffff);
 }
 
 const equal = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => a.length === b.length && Array.prototype.every.call(a, (x, i) => x === b[i]);
@@ -105,7 +105,7 @@ export async function complete(note: PreparedNote, known: KnownVector, embed: (t
   for (let i = 0; i < missing.length; i += BATCH) batches.push(missing.slice(i, i + BATCH));
   await Promise.all(
     batches.map(async (batch) => {
-      const result = await embed(batch.map((s) => inputs[s]!));
+      const result = await embed(batch.map((s) => inputs[s]));
       batch.forEach((s, i) => entry.vectors.set(result.subarray(i * DIMENSIONS, (i + 1) * DIMENSIONS), s * DIMENSIONS));
     }),
   );

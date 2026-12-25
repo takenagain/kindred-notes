@@ -92,7 +92,7 @@ export class Engine {
     if (this.closed) return Promise.reject(new Error("The engine was closed."));
     this.resting = false;
     return new Promise<T>((resolve, reject) => {
-      const job: Job = { request, resolve: resolve as (result: never) => void, reject };
+      const job: Job = { request, resolve: resolve, reject };
       if (urgent) this.queue.unshift(job);
       else this.queue.push(job);
       // Not at once: many small jobs that come together may be one large piece of work.
@@ -124,7 +124,7 @@ export class Engine {
 
   // Is the next job for the graphics chip?
   private isLarge(): boolean {
-    if (!this.graphics || this.queue[0]!.request.type !== "embed") return false;
+    if (!this.graphics || this.queue[0].request.type !== "embed") return false;
     if (this.members.some((m) => m.graphics)) return true;
     let texts = 0;
     for (const { request } of this.queue) if (request.type === "embed") texts += request.texts.length;
@@ -133,10 +133,10 @@ export class Engine {
 
   private takePiece(): Job[] {
     const jobs = [this.queue.shift()!];
-    let texts = textsOf(jobs[0]!).length;
-    while (this.queue[0]?.request.type === "embed" && areQuestions(this.queue[0]) === areQuestions(jobs[0]!) && texts + textsOf(this.queue[0]).length <= PIECE) {
+    let texts = textsOf(jobs[0]).length;
+    while (this.queue[0]?.request.type === "embed" && areQuestions(this.queue[0]) === areQuestions(jobs[0]) && texts + textsOf(this.queue[0]).length <= PIECE) {
       jobs.push(this.queue.shift()!);
-      texts += textsOf(jobs[jobs.length - 1]!).length;
+      texts += textsOf(jobs[jobs.length - 1]).length;
     }
     return jobs;
   }
@@ -159,11 +159,11 @@ export class Engine {
   private async run(member: Member): Promise<void> {
     const { jobs } = member;
     try {
-      if (member.graphics && jobs[0]!.request.type === "embed") await this.runOnGraphics(member, jobs);
+      if (member.graphics && jobs[0].request.type === "embed") await this.runOnGraphics(member, jobs);
       else {
-        const { type } = jobs[0]!.request;
+        const { type } = jobs[0].request;
         if (!member.loaded && type !== "map" && type !== "near") await this.load(member, false);
-        jobs[0]!.resolve((await this.send(member, jobs[0]!.request)) as never);
+        jobs[0].resolve((await this.send(member, jobs[0].request)) as never);
       }
     } catch (e) {
       for (const job of jobs) job.reject(e instanceof Error ? e : new Error(String(e)));
@@ -178,7 +178,7 @@ export class Engine {
     try {
       member.ready ||= (await this.load(member, true)) === true;
       if (!member.ready) throw new Error("There is no usable graphics chip.");
-      const vectors = (await this.send(member, { type: "embed", texts: jobs.flatMap(textsOf), asQuestions: areQuestions(jobs[0]!), graphics: true })) as Int8Array;
+      const vectors = (await this.send(member, { type: "embed", texts: jobs.flatMap(textsOf), asQuestions: areQuestions(jobs[0]), graphics: true })) as Int8Array;
       const texts = jobs.reduce((n, job) => n + textsOf(job).length, 0);
       let start = 0;
       for (const job of jobs) {

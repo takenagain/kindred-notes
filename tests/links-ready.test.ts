@@ -20,7 +20,7 @@ function fakeCache(initialized: boolean): LinkCache & { finish(): void; listener
       for (const listener of [...listeners]) listener();
     },
   };
-  return cache as unknown as LinkCache & { finish(): void; listeners: Set<() => void> };
+  return cache;
 }
 
 beforeEach(() => vi.useFakeTimers());
